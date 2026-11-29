@@ -81,6 +81,8 @@ open http://127.0.0.1:5557                          # the face window (grey-area
 open http://127.0.0.1:5559                          # maiden (see "maiden" below)
 ```
 
+waf 2.0.27 imports `imp`, which Python 3.12 and later don't have, so these lines need a `python3` that does: Apple's own (`/usr/bin/python3`, 3.9) works, Homebrew's (3.15 here, first in `PATH`) stops at `No module named 'imp'`. `python3 ./waf build` in the repository root is the same waf, with the same condition; nothing else in the build cares which Python it is.
+
 While you test, `grey-area/run logs` in a second Terminal follows every log at once (matron, sclang, crone, jack, maiden, face and lifecycle), each line labelled, errors in red and warnings in yellow; `logs --errors` shows only those. Logs are in `~/Library/GreyArea/we/logs`, and each start moves the last run's into `logs/previous`, so a restart doesn't wipe what went wrong.
 
 To check every installed script at once, run `grey-area/run sweep` with Grey Area running (`sweep benjolis awake` checks only those). It loads each script in turn, waits for its engine, and lists what failed and why: a Lua error, an engine that never reported back (usually a missing UGen class), an sclang error, or an engine that isn't installed. A hung engine blocks every later one, so the sweep restarts Grey Area without saving when that happens. At the end it loads the script you had, and the report is also in `logs/sweep.txt`. It says nothing about how a script sounds.
