@@ -1,6 +1,6 @@
 {
   "name": "black",
-  "note": "black norns (2022 on), drawn to its published size; positions from a photo, within about 0.5 mm. The shields face is the same colours and controls on the norns shield's own board (85.09 x 80.01 mm, from its Eagle files): the screen in the middle, K1 and E1 at the back right, K2 K3 E3 E2 along the front (?face=shields, or the bar's norns menu).",
+  "note": "black norns (2022 on), drawn to its published size; positions from a photo, within about 0.5 mm. The shields face is the same colours and controls on the norns shield's own board (85.09 x 80.01 mm, from its Eagle files): the screen in the middle, K1 and E1 at the back right, K2 K3 E2 E3 along the front (?face=shields, or the bar's norns menu).",
   "art": "norns-black.svg",
   "viewBox": [0, 0, 1575, 1030],
   "screen": { "x": 149, "y": 604, "w": 640, "h": 320 },
@@ -26,8 +26,8 @@
       "e1": { "cx": 723.9, "cy": 88.9, "r": 55 },
       "k2": { "cx": 114.3, "cy": 711.2, "r": 35 },
       "k3": { "cx": 266.7, "cy": 711.2, "r": 35 },
-      "e3": { "cx": 520.7, "cy": 711.2, "r": 55 },
-      "e2": { "cx": 723.9, "cy": 711.2, "r": 55 }
+      "e2": { "cx": 520.7, "cy": 711.2, "r": 55 },
+      "e3": { "cx": 723.9, "cy": 711.2, "r": 55 }
     }
   }
 }
