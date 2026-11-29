@@ -52,7 +52,7 @@ import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { screenCanvas, screenGlass, onFaceSize, setFaceSize, type FaceSize } from "@/face";
+import { screenCanvas, screenGlass, onFaceSize, setFaceSize, onFates, setFates, type FaceSize } from "@/face";
 import { onGrid, setGridSize, type GridState } from "@/grid";
 import { onArc, setArcFine, setArcPush, setArcSize, type ArcState } from "@/arc";
 import { onSixteen, setSixteenOn } from "@/sixteen";
@@ -179,6 +179,7 @@ export function ControlBar() {
   const [grid, setGrid] = useState<GridState>({ size: 0 });
   const [arc, setArc] = useState<ArcState>({ size: 0 });
   const [faceSize, setFaceSizeState] = useState<FaceSize>("full");
+  const [fates, setFatesState] = useState(false);
   const [sixteen, setSixteen] = useState(false);
   const [sixteenAt, setSixteenAt] = useState<"above" | "below">("below");
   const [push, setPush] = useState("each");
@@ -230,6 +231,7 @@ export function ControlBar() {
   useEffect(() => {
     getInfo().then(setInfo);
     const offFaceSize = onFaceSize(setFaceSizeState);
+    const offFates = onFates(setFatesState);
     const offSixteen = onSixteen(setSixteen);
     // where the 16n sits: above the grid, or below it (the default)
     const where = (o: string[]) => {
@@ -247,6 +249,7 @@ export function ControlBar() {
     });
     return () => {
       offFaceSize();
+      offFates();
       offSixteen();
       offDevices();
       offGrid();
@@ -330,6 +333,21 @@ export function ControlBar() {
             <DropdownMenuRadioItem value="full">Full size</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="shields">Shields</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          {/* norns has three knobs; the Fates has four, and scripts written for it turn enc(4).
+              Off by default: nothing on a Mac has a knob there, so the knob is the page's own */}
+          <DropdownMenuLabel>Encoder 4</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            aria-describedby="fates-note"
+            value={fates ? "on" : "off"}
+            onValueChange={(v) => setFates(v === "on")}
+          >
+            <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="on">Fates (four knobs)</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <p id="fates-note" className="px-1.5 py-1 text-xs text-muted-foreground">
+            For scripts that turn enc(4)
+          </p>
         </BarMenu>
         {/* a 16n faderbank to scripts (CC 32-47 on channel 1, named "16n"), drawn over the
             face's link to matron, so it works on an iPad too (sixteen.ts). On or off, and
@@ -514,7 +532,7 @@ export function ControlBar() {
         (root) =>
           root &&
           createPortal(
-            <ControlsHelp show={help} grid={grid.size > 0} arc={arc.size > 0} sixteen={sixteen} push={push} />,
+            <ControlsHelp show={help} grid={grid.size > 0} arc={arc.size > 0} sixteen={sixteen} fates={fates} push={push} />,
             root,
             root.id,
           ),

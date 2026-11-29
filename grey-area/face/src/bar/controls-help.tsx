@@ -103,12 +103,15 @@ export function ControlsHelp({
   grid,
   arc,
   sixteen,
+  fates,
   push,
 }: {
   show: boolean;
   grid: boolean;
   arc: boolean;
   sixteen: boolean;
+  /** the fourth encoder (the Fates' extra knob) is on, so E4's keys are there too */
+  fates: boolean;
   push: string;
 }) {
   const keys = Object.entries(KEYMAP)
@@ -126,7 +129,7 @@ export function ControlsHelp({
     title: "norns",
     rows: [
       [<Keys codes={keys} />, "K1-K3"],
-      ...[1, 2, 3].map((n): Row => [<Keys codes={enc(n)} />, `Turn E${n}`]),
+      ...[1, 2, 3, 4].filter((n) => n < 4 || fates).map((n): Row => [<Keys codes={enc(n)} />, `Turn E${n}`]),
       ["Scroll or drag", "Turn a knob"],
       [<ShiftClick />, "Latch a key"],
     ],

@@ -92,7 +92,9 @@ static int handle(const char *buf, int len) {
     }
     if (s[0] == 'k' && a >= 1 && a <= 3 && (b == 0 || b == 1)) {
         post_key((int)a, (int)b);
-    } else if (s[0] == 'e' && a >= 1 && a <= 3 && b != 0 && b >= -64 && b <= 64) {
+    } else if (s[0] == 'e' && a >= 1 && a <= 4 && b != 0 && b >= -64 && b <= 64) {
+        // encoders 1-4: the fourth is the page's (the Fates face), no device has a knob
+        // there - the same as the Fates fork's matronrc.lua adding a fourth enc:gpio
         post_enc((int)a, (int)b);
     } else if (s[0] == 'f' && a >= 1 && a <= 16 && b >= 0 && b <= 127) {
         // the web page's 16n faderbank: fader a at value b, as CC 32+a-1 on

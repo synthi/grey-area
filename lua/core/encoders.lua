@@ -3,6 +3,12 @@
 -- The [norns script reference](https://monome.org/docs/norns/reference/)
 -- has [examples for this module](https://monome.org/docs/norns/reference/encoders).
 --
+-- Four slots, though the norns has three knobs. The Fates (okyeron's board, and its
+-- fork of norns, fates-project/norns) has four, and a script written for it turns
+-- enc(4); this is that fork's change, kept here so such a script runs as it does on a
+-- Fates. With three knobs the fourth slot is simply never written to - as in the fork,
+-- nothing else in norns needed changing (the menu's pages ignore a fourth encoder).
+--
 -- @module encoders
 
 local encoders = {}
@@ -11,16 +17,16 @@ local util = require 'util'
 
 local now = util.time()
 
-encoders.tick = {0,0,0}
-encoders.accel = {true,true,true}
-encoders.sens = {1,1,1}
-encoders.time = {now,now,now}
+encoders.tick = {0,0,0,0}
+encoders.accel = {true,true,true,true}
+encoders.sens = {1,1,1,1}
+encoders.time = {now,now,now,now}
 encoders.callback = norns.none
 
 --- set acceleration
 encoders.set_accel = function(n,z)
   if n == 0 then
-    for k=1,3 do
+    for k=1,4 do
       encoders.accel[k] = z
       encoders.tick[k] = 0
     end
@@ -33,7 +39,7 @@ end
 --- set sensitivity
 encoders.set_sens = function(n,s)
   if n == 0 then
-    for k=1,3 do
+    for k=1,4 do
       encoders.sens[k] = util.clamp(s,1,16)
       encoders.tick[k] = 0
     end
@@ -85,13 +91,13 @@ end
 
 -- script state
 
-local accel = {true,true,true}
-local sens = {2,2,2}
+local accel = {true,true,true,true}
+local sens = {2,2,2,2}
 
 norns.enc = {}
 norns.enc.accel = function(n,z)
   if n == 0 then
-    for k=1,3 do
+    for k=1,4 do
       accel[k] = z
     end
   else
@@ -102,7 +108,7 @@ end
 
 norns.enc.sens = function(n,s)
   if n == 0 then
-    for k=1,3 do
+    for k=1,4 do
       sens[k] = util.clamp(s,1,16)
     end
   else
@@ -112,7 +118,7 @@ norns.enc.sens = function(n,s)
 end
 
 norns.enc.resume = function()
-  for n=1,3 do
+  for n=1,4 do
     norns.encoders.set_accel(n,accel[n])
     norns.encoders.set_sens(n,sens[n])
   end

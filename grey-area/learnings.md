@@ -389,6 +389,21 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   and read with `os.read`) makes it line buffered: the DSP load arrived at once, 3.6 to 7.5 % with
   a script loaded. `os.read` rather than the file object, which would buffer again. (CPU meter PR)
 
+- **When a script written for a Fates turns `enc(4)`, the missing piece is norns' own
+  `lua/core/encoders.lua`, not matron.** matron carries any encoder number through
+  (`weaver.c` `w_handle_enc` → `_norns.enc`), so a fourth arrived and then died in Lua: the
+  `tick`/`accel`/`sens`/`time` tables had three slots and the loops ran `1,3`, so
+  `process_with_accel(4, d)` added to a `nil` and raised on every detent - and `norns.enc.resume`
+  (what a script's init calls) never set a fourth. The Fates fork of norns
+  (`fates-project/norns`) changes exactly two files for it: `matronrc.lua` adds a fourth
+  `enc:gpio` with `index=4`, and `encoders.lua` goes from three to four (our copy of that file is
+  now byte-identical to the fork's but for a comment). `lua/core/menu.lua` is untouched there: a
+  fourth encoder in the menu goes to `_menu.penc(4, d)` and every page ignores it, which is what a
+  Fates does. On the Mac the transport is the face link, so the fork's matronrc line is
+  `face_link.c`'s `e <n> <d>` range instead (1-4). With three knobs nothing writes slot 4, so the
+  change costs the device nothing. (`lua/test/core/encoders_test.lua` fails 5 of 7 on the old
+  file, the two errors being that `nil` arithmetic.)
+
 ## Checking against the device
 
 - **When a change makes Grey Area draw something the device doesn't (a convenience, like

@@ -3,7 +3,7 @@
 // matron (portable build) listens on ws://127.0.0.1:5558 (face_link.c). It
 // sends a binary frame whenever the panel changes; this page sends back
 //   "k <n> <z>"  key n (1-3) down (1) or up (0)
-//   "e <n> <d>"  encoder n (1-3) turned d detents
+//   "e <n> <d>"  encoder n (1-4) turned d detents (4 is the Fates' extra knob: see below)
 //   "f <n> <v>"  the 16n's fader n (1-16) at value v (0-127) (sixteen.ts)
 //   "h"          hello: send the current frame
 // matron posts the keys and encoders as the same events the device's own
@@ -13,11 +13,19 @@
 // six controls are, in the SVG's own coordinates. Swap skins with ?skin=name
 // (a folder in skins/), and a skin's shields face with ?face=shields|full.
 // Nothing here knows what the art looks like.
+//
+// A skin may also give a fourth encoder (its fates block): norns has three knobs,
+// the Fates has four, and scripts written for it turn enc(4). It is off unless the
+// bar's norns menu turns it on (?fates=1|0, remembered as ga-fates), since nothing
+// on a Mac has a knob there; no art draws it, so the page paints it from the same
+// numbers as the art's own knobs (the fates block's body) and sends "e 4 d" like
+// the rest. matron keeps four slots (lua/core/encoders.lua, as the Fates fork does)
+// and face_link.c takes "e 4 ...".
 
 import { forPageUI } from "./keys";
 import { W, H, parseFrame, render, hexToLinear } from "./light";
 import { statusLine } from "./live-text";
-import { keyLight, knobLight, knobTurned, screenSpill } from "./face-lights";
+import { keyLight, knobLight, knobTurned, resetKnobs, screenSpill } from "./face-lights";
 import { listenForEnding, onEnding, type Ending } from "./run-ending";
 
 const params = new URLSearchParams(location.search);
@@ -36,13 +44,15 @@ const DEG_PER_DETENT = 15; // only for the marker on the knob
 const MARKER_W = 5;
 const MARKER_H = 15;
 
-/** keyboard: keys 1 2 3 hold K1-K3; each pair turns an encoder left / right. Exported for
- * the controls help (src/bar/controls-help.tsx), so they always match. */
+/** keyboard: keys 1 2 3 hold K1-K3; each pair turns an encoder left / right (E4 only while
+ * the Fates' fourth encoder is on). Exported for the controls help (src/bar/controls-help.tsx),
+ * so they always match. */
 export const KEYMAP: Record<string, number> = { Digit1: 1, Digit2: 2, Digit3: 3 };
 export const ENCMAP: Record<string, [number, number]> = {
   KeyQ: [1, -1], KeyW: [1, 1],
   KeyA: [2, -1], KeyS: [2, 1],
   KeyZ: [3, -1], KeyX: [3, 1],
+  KeyC: [4, -1], KeyV: [4, 1],
 };
 
 const link = document.getElementById("link") as HTMLElement;
@@ -108,6 +118,56 @@ export function setFaceSize(s: FaceSize): void {
   for (const l of sizeListeners) l(faceSize);
 }
 
+// ---- the fourth encoder: the Fates' extra knob ---------------------------
+// norns has three; the Fates has four, and scripts written for it turn enc(4).
+// A skin that can draw one says where and how (skin.json's fates block: both
+// faces of the black skin have it). This page's is off until the bar's norns
+// menu turns it on, and remembered here per browser, like the face size
+// (?fates=1|0 picks one for a link or a test).
+
+const FATES_KEY = "ga-fates";
+
+let fates = loadFates();
+
+function loadFates(): boolean {
+  const asked = params.get("fates");
+  if (asked === "1" || asked === "0") return asked === "1";
+  try {
+    return localStorage.getItem(FATES_KEY) === "on";
+  } catch {
+    return false; // private window
+  }
+}
+
+const fatesListeners = new Set<(on: boolean) => void>();
+
+/** calls back with whether the fourth encoder is on (and its state now); returns an unsubscribe */
+export function onFates(l: (on: boolean) => void): () => void {
+  fatesListeners.add(l);
+  l(fates);
+  return () => fatesListeners.delete(l);
+}
+
+/** whether the face built now has a knob 4: the skin gives one and the option is on */
+let hasE4 = false;
+
+/** turns the fourth encoder on or off, redrawing the face in place (the link, the keys
+ * held and the frame carry on, as with setFaceSize) */
+export function setFates(on: boolean): void {
+  if (on === fates) return;
+  fates = on;
+  try {
+    localStorage.setItem(FATES_KEY, on ? "on" : "off");
+  } catch {
+    /* private window */
+  }
+  build().catch((err) => {
+    console.error(err);
+    setStatus(`Can't load skin "${SKIN}"`, "error", `Can't load skin "${SKIN}": ${err}`);
+  });
+  for (const l of fatesListeners) l(fates);
+}
+
 let ws: WebSocket | null = null;
 /** keys that were down when the link dropped */
 const stuck = new Set<number>();
@@ -153,7 +213,7 @@ function releaseAll() {
 // (batching detents into one "e n 5" would change what scripts and the
 // menu's acceleration see)
 
-const angle: Record<number, number> = { 1: 0, 2: 0, 3: 0 };
+const angle: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
 const markerEls: Record<number, SVGElement> = {};
 
 function turn(n: number, d: number) {
@@ -168,6 +228,29 @@ function turn(n: number, d: number) {
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
+/** the knob the art doesn't draw, in the skin's own units: the dark gap in the panel round it
+ * and the bevelled rim inside, as the art draws its own knobs (each circle and its stroke) */
+interface KnobBody {
+  /** the gap's radius */
+  gap: number;
+  /** the rim's radius */
+  rim: number;
+  gapStroke: number;
+  rimStroke: number;
+  gapFill?: string;
+  rimFill?: string;
+  /** the stroke colour of both */
+  edge?: string;
+}
+
+/** the fourth encoder (the Fates' extra knob): where it sits, and the knob to draw there.
+ * Only drawn while the option is on (the bar's norns menu, ?fates=1). */
+interface FatesSpec {
+  e4: { cx: number; cy: number; r: number };
+  /** without it the face still takes the knob, but the art must draw it */
+  body?: KnobBody;
+}
+
 /** one face of a skin: where the screen and controls are, in the SVG's own coordinates */
 interface SkinSpec {
   art: string;
@@ -177,6 +260,8 @@ interface SkinSpec {
   glass?: { x: number; y: number; w: number; h: number };
   pixel?: string;
   controls: Record<string, { cx: number; cy: number; r: number }>;
+  /** the fourth encoder, for scripts written for a Fates (optional: no knob 4 without it) */
+  fates?: FatesSpec;
   /** the width this face is drawn at, in px (devices.ts scales from it). Skins
    * give it for the shields face, so its knobs and keys come out a size that
    * sits right for its own board; the full face keeps its 760. */
@@ -232,10 +317,13 @@ async function build(): Promise<void> {
 
   // a key held while the size changes would stay down in matron: let it up first
   releaseAll();
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4]) {
     delete keyEls[n];
     delete markerEls[n];
   }
+  // the knobs' rings and trails go with the face they were drawn in (a fourth one when the
+  // Fates option is off, or added when it comes on)
+  resetKnobs();
   device.replaceChildren();
   device.style.aspectRatio = `${vw} / ${vh}`;
   device.dataset.w = String(spec.w ?? 760); // devices.ts places and scales it
@@ -286,15 +374,23 @@ async function build(): Promise<void> {
   const over = document.createElementNS(SVGNS, "svg");
   over.setAttribute("viewBox", spec.viewBox.join(" "));
   over.setAttribute("class", "layer controls");
-  for (const [id, c] of Object.entries(spec.controls)) {
+  // the skin's own six, then (with the Fates option on) the fourth encoder, which no art
+  // draws: its knob is painted here first, from the same numbers as the art's own
+  const entries: { id: string; at: { cx: number; cy: number; r: number }; body?: KnobBody }[] = Object.entries(
+    spec.controls,
+  ).map(([id, at]) => ({ id, at }));
+  hasE4 = !!(fates && spec.fates);
+  if (hasE4 && spec.fates) entries.push({ id: "e4", at: spec.fates.e4, body: spec.fates.body });
+  for (const { id, at: c, body } of entries) {
     const n = Number(id.slice(1));
     const g = document.createElementNS(SVGNS, "g");
     g.setAttribute("transform", `translate(${c.cx} ${c.cy})`);
-    g.setAttribute("class", `control ${id[0] === "k" ? "key" : "enc"}`);
+    g.setAttribute("class", `control ${id[0] === "k" ? "key" : "enc"}${body ? " drawn" : ""}`);
     const hit = document.createElementNS(SVGNS, "circle");
     hit.setAttribute("r", String(c.r));
     hit.setAttribute("class", "hit");
     g.appendChild(hit);
+    if (body) knobBody(g, body);
     const title = document.createElementNS(SVGNS, "title");
     title.textContent = id.toUpperCase();
     g.appendChild(title);
@@ -332,6 +428,26 @@ async function build(): Promise<void> {
   // the link may already be up (a size change, or a late skin): ask for the
   // frame now, so the new canvas doesn't sit blank until the next redraw
   if (ws && ws.readyState === WebSocket.OPEN) send("h");
+}
+
+/** paints the knob the art doesn't draw (the Fates' fourth encoder): the dark gap in the panel
+ * round it, then its bevelled rim - circle and stroke each, as the art draws its own knobs, in
+ * the numbers skin.json gives for this face */
+function knobBody(g: SVGElement, b: KnobBody) {
+  const edge = b.edge ?? "#222225";
+  const circles: [number, string, number][] = [
+    [b.gap, b.gapFill ?? "#050505", b.gapStroke],
+    [b.rim, b.rimFill ?? "#1B1B1D", b.rimStroke],
+  ];
+  for (const [r, fill, w] of circles) {
+    const c = document.createElementNS(SVGNS, "circle");
+    c.setAttribute("r", String(r));
+    c.setAttribute("fill", fill);
+    c.setAttribute("stroke", edge);
+    c.setAttribute("stroke-width", String(w));
+    c.setAttribute("class", "body");
+    g.appendChild(c);
+  }
 }
 
 function wireKey(el: SVGElement, n: number) {
@@ -408,7 +524,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   const enc = ENCMAP[e.code];
-  if (enc) {
+  if (enc && (enc[0] !== 4 || hasE4)) {
     e.preventDefault();
     turn(enc[0], enc[1]); // holding the key keeps turning, at the key repeat rate
   }
@@ -569,4 +685,4 @@ build()
   });
 
 // for the screenshot loop and tests
-Object.assign(window, { gaFace: { frames: () => frames, turn, press } });
+Object.assign(window, { gaFace: { frames: () => frames, turn, press, setFates } });

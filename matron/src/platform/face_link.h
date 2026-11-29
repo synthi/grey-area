@@ -11,7 +11,7 @@
  *   matron -> window  binary frame message, sent when the panel changes and
  *                     when a window says hello (see face_link.c for the layout)
  *   window -> matron  "k <n> <z>"  key n (1-3) up (0) or down (1)
- *                     "e <n> <d>"  encoder n (1-3) moved d detents
+ *                     "e <n> <d>"  encoder n (1-4) moved d detents
  *                     "f <n> <v>"  the 16n's fader n (1-16) at value v (0-127),
  *                                  injected into the virtual MIDI device "16n"
  *                     "h"          hello: send the current frame now
@@ -19,6 +19,12 @@
  * Keys and encoders are posted as EVENT_KEY and EVENT_ENC, the same events
  * the device's gpio driver posts, so the menu and scripts can't tell a click
  * from a press.
+ *
+ * Encoder 4 is the page's own: norns has three, and the Fates fork of norns
+ * (fates-project/norns) has four - its matronrc.lua adds a fourth enc:gpio and
+ * its lua/core/encoders.lua keeps four slots. Grey Area's face can draw the
+ * fourth knob (the bar's norns menu), so a script that turns enc(4) works here
+ * as it does on a Fates; nothing on this Mac has a knob there.
  *
  * Like the REPL on 5555, the socket can't check which page is connecting, so a
  * web page open in a browser could read the screen and press keys. The REPL,

@@ -1,6 +1,6 @@
 {
   "name": "black",
-  "note": "black norns (2022 on), drawn to its published size; positions from a photo, within about 0.5 mm. The shields face is the same colours and controls on the norns shield's own board (85.09 x 80.01 mm, from its Eagle files): the screen in the middle, K1 and E1 at the back right, K2 K3 E2 E3 along the front (?face=shields, or the bar's norns menu).",
+  "note": "black norns (2022 on), drawn to its published size; positions from a photo, within about 0.5 mm. The shields face is the same colours and controls on the norns shield's own board (85.09 x 80.01 mm, from its Eagle files): the screen in the middle, K1 and E1 at the back right, K2 K3 E2 E3 along the front (?face=shields, or the bar's norns menu). Both faces carry an optional fourth encoder, for scripts written for a Fates (?fates=1, or the bar's norns menu): no art draws it, so each face says where it goes and what the art's own knobs are made of, and the page paints it (face.ts).",
   "art": "norns-black.svg",
   "viewBox": [0, 0, 1575, 1030],
   "screen": { "x": 149, "y": 604, "w": 640, "h": 320 },
@@ -13,6 +13,13 @@
     "e3": { "cx": 1363, "cy": 686, "r": 72 },
     "k2": { "cx": 976, "cy": 891, "r": 48 },
     "k3": { "cx": 1232, "cy": 891, "r": 48 }
+  },
+  "fates": {
+    "e4": { "cx": 1363, "cy": 417, "r": 72 },
+    "body": {
+      "gap": 76, "rim": 64.5, "gapStroke": 2.90132, "rimStroke": 6.2171,
+      "gapFill": "#050505", "rimFill": "#1B1B1D", "edge": "#222225"
+    }
   },
   "shields": {
     "art": "norns-black-shields.svg",
@@ -28,6 +35,13 @@
       "k3": { "cx": 266.7, "cy": 711.2, "r": 35 },
       "e2": { "cx": 520.7, "cy": 711.2, "r": 55 },
       "e3": { "cx": 723.9, "cy": 711.2, "r": 55 }
+    },
+    "fates": {
+      "e4": { "cx": 419.1, "cy": 88.9, "r": 55 },
+      "body": {
+        "gap": 55, "rim": 40, "gapStroke": 2.9, "rimStroke": 6.2,
+        "gapFill": "#050505", "rimFill": "#1B1B1D", "edge": "#222225"
+      }
     }
   }
 }

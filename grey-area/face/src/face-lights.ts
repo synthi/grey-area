@@ -93,6 +93,16 @@ export function knobLight(g: SVGElement, r: number, n: number) {
   knobs[n] = { g, trail, act: 0, peak: 0, last: 0, dir: 1, angle: 0 };
 }
 
+/** forgets every knob's ring and trail: the face is being rebuilt, so the groups they were
+ * added to are gone (another face, or the fourth encoder turned on or off) */
+export function resetKnobs() {
+  for (const n of Object.keys(knobs)) delete knobs[Number(n)];
+  if (raf) {
+    cancelAnimationFrame(raf);
+    raf = 0;
+  }
+}
+
 function show(k: Knob) {
   k.g.style.setProperty("--act", k.act.toFixed(3));
   // the trail sits behind the mark, on the side it came from
