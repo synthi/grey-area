@@ -17,8 +17,8 @@
   "shields": {
     "art": "norns-black-shields.svg",
     "viewBox": [0, 0, 851, 801],
-    "screen": { "x": 65.5, "y": 220.5, "w": 720, "h": 360 },
-    "glass": { "x": 45.5, "y": 203, "w": 760, "h": 395 },
+    "screen": { "x": 105.5, "y": 240.5, "w": 640, "h": 320 },
+    "glass": { "x": 85.5, "y": 223, "w": 680, "h": 355 },
     "pixel": "#ffffff",
     "w": 564,
     "controls": {

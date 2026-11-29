@@ -26,7 +26,16 @@ export type Fit = {
   rects: Record<string, Rect>;
   h: number;
 };
-export type FitOptions = { gap: number; fitHeight: boolean; minScale: number; maxScale: number };
+export type FitOptions = {
+  gap: number;
+  fitHeight: boolean;
+  minScale: number;
+  maxScale: number;
+  /** a height the split's left column may not reach down to, in px: something else drawn under
+   * it, the controls help at the bottom left, while the column on its right runs the full
+   * height */
+  leftCut?: number;
+};
 
 export const DEVICES = ["norns", "grid", "sixteen", "arc"] as const;
 export type DeviceId = (typeof DEVICES)[number];
@@ -66,21 +75,24 @@ export function fitColumn(boxes: Box[], area: Area, { gap, fitHeight, minScale, 
 
 /** the first device on the left, the others stacked on its right, each centred in its
  * column, the two columns centred on the same middle line. Scaled as big as fits both the
- * width and the height, up to maxScale. */
-export function fitSplit(boxes: Box[], area: Area, { gap, maxScale }: FitOptions): Fit {
+ * width and the height, up to maxScale. The left column may be told how far down it can reach
+ * (leftCut): the instruments' column keeps the full height, so a face can sit above something
+ * drawn under it - the controls help - while the grid and the 16n run beside it. */
+export function fitSplit(boxes: Box[], area: Area, { gap, maxScale, leftCut }: FitOptions): Fit {
   const [left, ...right] = boxes;
   const rightW = Math.max(...right.map((b) => b.w));
   const rightH = sum(right.map((b) => b.w * b.ratio));
+  const deep = Math.max(1, Math.min(area.h, leftCut ?? area.h));
   const scale = Math.min(
     maxScale,
     (area.w - gap) / (left.w + rightW),
-    area.h / (left.w * left.ratio),
+    deep / (left.w * left.ratio),
     (area.h - gap * (right.length - 1)) / rightH,
   );
   const lw = left.w * scale, lh = lw * left.ratio, cw = rightW * scale;
   const x0 = area.x + (area.w - (lw + gap + cw)) / 2;
   const rects: Record<string, Rect> = {};
-  rects[left.id] = { x: x0, y: area.y + (area.h - lh) / 2, w: lw, h: lh };
+  rects[left.id] = { x: x0, y: area.y + (deep - lh) / 2, w: lw, h: lh };
   const stack = rightH * scale + gap * (right.length - 1);
   let y = area.y + (area.h - stack) / 2;
   for (const b of right) {

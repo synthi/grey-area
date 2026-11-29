@@ -12,10 +12,11 @@
 html, body { margin: 0; height: 100%; background: var(--bg); }
 /* the page's own type is set on main, not body, so the control bar's menus and tooltips
    (shadcn, drawn outside main) keep shadcn's own (ui.css) */
-/* 70px at the top keeps the devices clear of the logo and the control bar (devices.ts TOP) */
+/* no room kept at the top: the logo, the link and the control bar sit in one strip over the face
+   (#top-strip, placed by devices.ts), so the grid and the 16n may use the window's whole height */
 main { color: var(--fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
   min-height: 100%; display: flex; flex-direction: column; align-items: center;
-  gap: 16px; padding: 70px 16px 16px; box-sizing: border-box; }
+  gap: 16px; padding: 0 16px 16px; box-sizing: border-box; }
 /* the norns, grid and arc: devices.ts sets each one's place and width, and #devices' height.
    760px until then: as wide as norns and the virtual grid 128 are drawn at most */
 #devices { position: relative; align-self: stretch; }
@@ -85,8 +86,9 @@ main { color: var(--fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helv
 #arc .cap.down { fill: #222225; stroke: rgba(255, 255, 255, 0.4); }
 #arc.nokey .cap { cursor: inherit; pointer-events: none; }
 /* the virtual 16n faderbank: the same frame as the arc's, and the panel drawn to the
-   hardware's own size (254 x 125.73 mm, sixteen 4 x 66 mm slots 15.24 mm apart) so the
-   faders come out life size at the grid 128's width (sixteen.ts reads the SVG's box) */
+   hardware's own size (254 x 125.73 mm, sixteen 4 x 66 mm slots). The faders are not at the
+   hardware's pitch: sixteen.ts places them under the grid's own sixteen columns, measured, so a
+   fader sits under the key above it (and, with no grid, at the hardware's spread) */
 #sixteen-wrap { container-type: inline-size; border: 1.5px solid #161618; border-radius: 10px; background: #0C0C0D; }
 #sixteen { display: block; margin: 2.4cqw; width: calc(100% - 4.8cqw); height: auto;
   user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }

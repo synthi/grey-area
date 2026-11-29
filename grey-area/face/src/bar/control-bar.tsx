@@ -279,8 +279,10 @@ export function ControlBar() {
         role="toolbar"
         aria-label="Grey Area"
         className={cn(
-          "fixed z-50 flex items-center gap-1 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md",
-          !pos && "top-4 right-4",
+          "flex items-center gap-1 rounded-lg border bg-popover p-1 text-popover-foreground shadow-md",
+          // it sits in the strip above the face until it is dragged, and then floats where it was
+          // left (use-position.ts)
+          pos && "fixed z-50",
         )}
         style={pos ? { left: pos.x, top: pos.y } : undefined}
       >

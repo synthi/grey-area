@@ -4,11 +4,13 @@
      nothing beside the screen, so it takes the middle. skin.json's shields block
      holds the geometry. -->
 <rect x="0.5" y="0.5" width="850" height="800" rx="25.4" fill="#0C0C0D" stroke="#161618" stroke-width="3.1"/>
-<!-- the screen's glass. The board has room between the two rows of controls (the band runs
-     143.9 to 656.2 with the controls at the normal norns' size), and the screen takes it:
-     2:1, centred, as big as the board's width allows - 720 x 360 units against a real
-     shield's 582 x 291, so the canvas comes out over half again the full face's. -->
-<rect x="45.5" y="203" width="760" height="395" rx="12" fill="black" stroke="#1B1B1D" stroke-width="4.15"/>
+<!-- the screen's glass, 680 x 355 with the 640 x 320 screen 20 units in from its sides.
+     The board has a band between the two rows of controls (143.9 to 656.2 with the controls at
+     the normal norns' size) and nothing beside it, so the screen's size is a choice inside that:
+     the same 640 x 320 units the full face's screen has, against a real shield's 582 x 291 - a
+     little larger than life, and the 128 x 64 canvas still 37% wider than the full face draws
+     it (424 px against 309), with 79 units of air over the glass top and bottom. -->
+<rect x="85.5" y="223" width="680" height="355" rx="12" fill="black" stroke="#1B1B1D" stroke-width="4.15"/>
 <!-- K1 / E1, the pair at the back right. The controls are drawn at the same size as
      the full face's on screen (encoders 55 units, keys 35: the shield face is drawn at
      564 px for an 851-unit board, the full face at 760 for 1575), so the small board

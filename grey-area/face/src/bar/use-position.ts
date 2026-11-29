@@ -1,6 +1,6 @@
-// use-position.ts - where the control bar floats. Top right until it is dragged by its grip;
-// then where it was left, remembered in this browser and kept inside the window. A double
-// click on the grip puts it back.
+// use-position.ts - where the control bar floats. In the strip above the face until it is dragged
+// by its grip; then where it was left, remembered in this browser and kept inside the window. A
+// double click on the grip puts it back above the face.
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const STORE = "ga-bar-position";
@@ -81,7 +81,7 @@ export function usePosition() {
 
   return {
     ref,
-    /** null: the default place, top right */
+    /** null: the strip above the face */
     pos,
     grip: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onDoubleClick: reset },
   };

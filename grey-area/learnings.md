@@ -475,10 +475,36 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   as the black norns' (`55` units = 36.5 px against `76` at 760/1575 = 36.7 px; keys `35`
   against `48` = 23.2 both). Controls at the first face's size are smaller than the shield's
   own, and the band they leave between the rows (143.9 to 656.2) is then free: the screen takes
-  it - 720 x 360 units against a real 582 x 291, as wide as the board allows with 59 units of
-  air over the glass - which is the one place a *larger-than-life* measure costs nothing, since
-  no finger has to land on it. The layout's third arrangement - the face above, the instruments
+  it - 640 x 320 units, the same size the full norns' screen is drawn at, against a real
+  582 x 291, with 79 units of air over the glass - which is the one place a
+  *larger-than-life* measure costs nothing, since no finger has to land on it (720 x 360, its
+  full width, was too much: bigger than the eye expects on a board that small). The layout's
+  third arrangement - the face above, the instruments
   at the window's whole width - only counts when the face is *narrower* than the instruments
   and stays over half size; that is what a nearly-square face buys, and why the fill never
   touches the full face (it would only shrink the screen - the split already uses the whole
   width). (shields face PR)
+- **Two blocks given the same 2.4% inset still don't line up by arithmetic.** The 16n's panel
+  and the grid use the same CSS rule (`margin: 2.4cqw` against `padding: 2.4cqw`, plus a 1.5 px
+  border), but the percentages are of different boxes and the border doesn't scale, so the
+  faders only land under the grid's columns if the *page* places them: `sixteen.ts` measures the
+  grid's sixteen cells and its own SVG box, and puts each fader centre on a column centre
+  (`--cols` says whether the grid has sixteen). With no sixteen-column grid it falls back to
+  the hardware's own 15.24 mm spread, now centred (12.7 mm margins) - the DXF's own first slot
+  was 23.4 mm in, which is what made the rails look off even before a grid was beside them.
+  Two traps: a device mid-glide is *drawn scaled* (`devices.ts` glides blocks), so the measure
+  is refused while `offsetWidth` and the rect's width differ, and re-run on the `SETTLED` event
+  the glide dispatches; and a grid of another size (256 at 600 px, 64 at 380) must not be
+  aligned to, since only sixteen columns hold sixteen faders.
+- **Space freed at the top of the page is only worth what the width lets it be.** Moving the
+  logo, the link and the control bar into one strip measured above the devices took the page's
+  reserved 70 px down to 54 (the strip is 38, plus 8 over and 8 under), which on the shields
+  face buys nothing by itself: the layout was *width*-bound, with the shortcuts panel at the
+  bottom left taking 222 px (`beside`) or the height above it 708 (`above`). What bought the
+  grid 706 -> 833 px (+18%) was a fourth try: the face's column held short at the shortcuts'
+  top (`leftCut`) while the grid and the 16n take the window's whole height beside it. Two
+  things learned on the way: a strip that is wider than the face's column must not be allowed
+  to overlap the grid (as a `lead` of width it costs 6% on a 1500 px window and 20% on an iPad
+  in landscape - worse than the height it frees), and a bar dragged from the strip must go back
+  to `position: fixed` or it inherits the strip's row. The strip is measured, not assumed: its
+  row wraps to two on a narrow window, and the area under it follows.

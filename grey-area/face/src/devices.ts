@@ -24,8 +24,13 @@ import { cleanOrder, DEVICE_NAMES, DEVICES, fit, moveTo, type Area, type DeviceI
 type Controls = ReturnType<typeof animate>;
 
 const STORE = "ga-device-layout";
+/** window event, with the device's id in `detail`: a block has landed after a glide, so
+ * anything drawn inside it can measure itself again (sixteen.ts lines its faders up with the
+ * grid, and a block mid-glide is drawn scaled) */
+export const SETTLED = "ga-device-settled";
 const GAP = 16;
-const TOP = 70; // the logo and the control bar: 16 + 38 + 16 (main's padding-top in style.css)
+const AIR = 8; // between the strip above the face (the logo, the link, the control bar) and it
+const TOP = 8; // and between that strip and the top of the window
 const BOTTOM = 16;
 const WIDE = 768; // narrower windows keep one column that scrolls (Tailwind's md)
 const MIN_SCALE = 0.4; // below this a fitted column scrolls instead of shrinking
@@ -49,6 +54,10 @@ const help = document.getElementById("controls-help");
 const helpBelow = document.getElementById("controls-help-below");
 const banner = document.getElementById("audio-alert");
 const announcer = document.getElementById("devices-status");
+// the strip above the face: the logo, the link and the control bar. It is fixed (so a narrow
+// window's scroll doesn't leave it behind) and this file puts it over the face, which the
+// layout leaves room for; the bar mounts into it (src/bar/main.tsx)
+const strip = document.getElementById("top-strip");
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 let order: DeviceId[] = load();
@@ -141,16 +150,43 @@ function visual(el: HTMLElement, box: DOMRect) {
 const overlaps = (a: Rect, b: Rect) =>
   a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
+/** the strip above the face: how tall it is, with the air round it (and the window's top edge),
+ * measured, as the bar's buttons come and go and its row wraps on a narrow window */
+function stripSize() {
+  if (!strip) return 38 + AIR + TOP;
+  return Math.max(38, strip.offsetHeight) + AIR + TOP;
+}
+
+/** puts the strip at the top of the page, centred over the face; with no face drawn, out of the
+ * way */
+function placeStrip() {
+  if (!strip || !container) return;
+  const face = rects.norns;
+  const box = container.getBoundingClientRect();
+  if (!face) {
+    strip.hidden = true;
+    return;
+  }
+  strip.hidden = false;
+  const w = strip.offsetWidth;
+  const centred = box.left + face.x + (face.w - w) / 2;
+  strip.style.left = `${Math.min(Math.max(8, centred), Math.max(8, window.innerWidth - w - 8))}px`;
+  strip.style.top = `${box.top + TOP}px`;
+}
+
 /** the arrangement for the window now. On wide windows the controls help sits at the bottom
- * left; if the devices would cover it, they fit beside it or above it instead, whichever
- * draws them bigger. */
+ * left; if the devices would cover it, they fit beside it, above it, or with the face above it
+ * and the instruments at the window's full height beside it, whichever draws the grid widest. */
 function arrange(box: DOMRect): Fit {
   const ids = shown();
   const boxes = ids.map((id) => ({ id, w: natural(id), ratio: ratio(id) }));
   const vh = window.innerHeight;
   const wide = document.documentElement.clientWidth >= WIDE;
   const top = box.top + window.scrollY;
-  const area: Area = { x: 0, y: 0, w: box.width, h: wide ? vh - top - BOTTOM : vh - TOP - BOTTOM };
+  // the strip (the logo, the link, the control bar) keeps the top of the window to itself, so
+  // the grid and the 16n may start right under it
+  const head = stripSize();
+  const area: Area = { x: 0, y: head, w: box.width, h: (wide ? vh - top : vh) - head - BOTTOM };
   const opts = { gap: GAP, fitHeight: wide, minScale: MIN_SCALE, maxScale: MAX_SCALE };
   const f = fit(boxes, area, opts);
   const hb = help?.getBoundingClientRect();
@@ -160,6 +196,9 @@ function arrange(box: DOMRect): Fit {
   const beside = { ...area, x: h.x + h.w + GAP, w: area.w - (h.x + h.w + GAP) };
   const above = { ...area, h: h.y - GAP - area.y };
   const tries = [beside, above].filter((a) => a.w > 0 && a.h > 0).map((a) => fit(boxes, a, opts));
+  // or the face stays above the help while the instruments run the window's full height beside it
+  const cut = h.y - GAP - area.y;
+  if (cut > 0) tries.push(fit(boxes, area, { ...opts, leftCut: cut }));
   return tries.reduce((best, t) => (t.scale > best.scale ? t : best), tries[0] ?? f);
 }
 
@@ -220,6 +259,7 @@ function layout(move: boolean) {
   const fill =
     document.documentElement.clientWidth >= WIDE && !below ? window.innerHeight - box.top - window.scrollY - BOTTOM : 0;
   container.style.height = `${Math.ceil(Math.max(bottom, fill))}px`;
+  placeStrip();
   if (shown().join() !== state.shown.join()) emit();
 }
 
@@ -242,6 +282,7 @@ function flip(id: DeviceId, el: HTMLElement, from: { x: number; y: number; w: nu
     anims.delete(id);
     el.style.transform = "";
     if (drag?.id !== id) el.style.zIndex = "";
+    window.dispatchEvent(new CustomEvent(SETTLED, { detail: id }));
   });
 }
 
@@ -453,6 +494,23 @@ if (container) {
   emit();
   layout(false);
   window.addEventListener("resize", () => schedule(false));
+  // the strip above the face: its height is room taken from the face, its width what the split
+  // must leave it, so a bar that grows (a button appearing) lays the devices out again; and a
+  // page that scrolls (a narrow window) moves the face, so the strip follows it
+  if (strip) new ResizeObserver(() => schedule(false)).observe(strip);
+  let scrolling = false;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (scrolling) return;
+      scrolling = true;
+      requestAnimationFrame(() => {
+        scrolling = false;
+        placeStrip();
+      });
+    },
+    { passive: true },
+  );
   // a device turned on or off, or a new size (grid.ts and arc.ts set hidden and data-w)
   const mo = new MutationObserver(() => schedule(true));
   // a block's height following its width, or norns' shape once its skin has loaded

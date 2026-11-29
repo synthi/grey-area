@@ -2,10 +2,10 @@
 // The shapes are rounded so the sums are easy to follow: norns 760 x 494 (0.65), the grid 128
 // 760 x 380 (0.5), the arc 4 760 x 190 (0.25), the 16n 760 x 376 (0.495), the shields norns
 // (the shield's own board, 85.09 x 80.01 mm) 564 x 531 (0.941). The area is a 1440 x 900
-// window less the page's margins: 16 px each side, 70 px at the top for the logo and the bar,
-// 16 at the bottom.
+// window less the page's margins: 16 px each side, 70 px at the top for the strip above the
+// face (measured: the logo, the link and the control bar, 54 px today) and 16 at the bottom.
 import { describe, expect, it } from "vitest";
-import { cleanOrder, fit, fitColumn, fitFill, moveTo, type Box } from "./layout";
+import { cleanOrder, fit, fitColumn, fitFill, fitSplit, moveTo, type Box } from "./layout";
 
 const NORNS: Box = { id: "norns", w: 760, ratio: 0.65 };
 const GRID: Box = { id: "grid", w: 760, ratio: 0.5 };
@@ -177,6 +177,31 @@ describe("fitFill on its own", () => {
     // the face never grows past the instruments' scale: as wide as the grid, not wider
     expect(f.rects.norns?.w).toBeCloseTo(564 * SCALE, 9);
     expect(f.h).toBeCloseTo(564 * SCALE * (801 / 851) + 368 + 16, 9);
+  });
+});
+
+describe("leftCut: the face above the help, the instruments at the full height", () => {
+  // the controls help sits at the bottom left: the face's column may not reach down into it,
+  // while the grid and the 16n beside it run the window's whole height
+  it("holds the face's column short and leaves the instruments their height", () => {
+    // the cut at 400: 400 / (564 x 801/851 = 530.86) = 0.7535, under the width's 1392 / 1324
+    const f = fit([SHIELDS, GRID, SIXTEEN], WIDE, { ...OPTS, leftCut: 400 });
+    expect(f.mode).toBe("split");
+    expect(f.scale).toBeCloseTo(400 / (564 * (801 / 851)), 9);
+    // the face is as tall as its column allows (400), centred in it, from the area's top
+    expect(f.rects.norns?.h).toBeCloseTo(400, 6);
+    expect(f.rects.norns?.y).toBeCloseTo(70, 6);
+    // the instruments are centred in the whole 814, not in the 400
+    expect(f.rects.grid?.h).toBeCloseTo(760 * f.scale * 0.5, 9);
+    expect(f.rects.grid?.y).toBeCloseTo(70 + (814 - (756.2 * f.scale + 16)) / 2, 6);
+    expect(f.rects.sixteen?.y).toBeCloseTo((f.rects.grid?.y ?? 0) + (f.rects.grid?.h ?? 0) + 16, 6);
+  });
+
+  it("changes nothing when the cut is lower than the area", () => {
+    const plain = fitSplit([SHIELDS, GRID, SIXTEEN], WIDE, OPTS);
+    const cut = fitSplit([SHIELDS, GRID, SIXTEEN], WIDE, { ...OPTS, leftCut: WIDE.h + 100 });
+    expect(cut.scale).toBe(plain.scale);
+    expect(cut.rects).toEqual(plain.rects);
   });
 });
 

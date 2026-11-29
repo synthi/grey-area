@@ -12,11 +12,12 @@ import { DeviceHandles } from "./device-handles";
 import { DropNotice } from "./drop-notice";
 import { LiveText } from "./live-text";
 
-// an aside, so the bar sits in a landmark of its own for screen readers
+// an aside, so the bar sits in a landmark of its own for screen readers. It goes in the strip
+// above the face (index.html), where devices.ts keeps it; without one, in the page
 const root = document.createElement("aside");
 root.id = "control-bar";
 root.setAttribute("aria-label", "Control bar");
-document.body.appendChild(root);
+(document.getElementById("top-strip") ?? document.body).appendChild(root);
 createRoot(root).render(
   <StrictMode>
     <ControlBar />
