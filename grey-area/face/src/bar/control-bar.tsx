@@ -18,8 +18,12 @@ import {
   GripVerticalIcon,
   Grid3X3Icon,
   KeyboardIcon,
+  MonitorIcon,
   PowerIcon,
+  SlidersVerticalIcon,
   SquareCodeIcon,
+  TabletSmartphoneIcon,
+  WifiOffIcon,
 } from "lucide-react";
 import {
   AlertDialog,
@@ -48,14 +52,17 @@ import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { screenCanvas, screenGlass } from "@/face";
+import { screenCanvas, screenGlass, onFaceSize, setFaceSize, type FaceSize } from "@/face";
 import { onGrid, setGridSize, type GridState } from "@/grid";
 import { onArc, setArcFine, setArcPush, setArcSize, type ArcState } from "@/arc";
+import { onSixteen, setSixteenOn } from "@/sixteen";
+import { devicesState, onDevices, setSixteenWhere } from "@/devices";
 import { FINE_DEFAULT, FINE_PRESETS, isFine, type Fine } from "@/wheel-accel";
 import { forPageUI } from "@/keys";
 import { onLine } from "@/live-text";
 import { getInfo, NO_SERVER, post, type Info } from "./api";
 import { ControlsHelp } from "./controls-help";
+import { Meter } from "./meter";
 import { saveScreenshot } from "./screenshot";
 import { usePosition } from "./use-position";
 
@@ -171,6 +178,9 @@ export function ControlBar() {
   const [info, setInfo] = useState<Info>(NO_SERVER);
   const [grid, setGrid] = useState<GridState>({ size: 0 });
   const [arc, setArc] = useState<ArcState>({ size: 0 });
+  const [faceSize, setFaceSizeState] = useState<FaceSize>("full");
+  const [sixteen, setSixteen] = useState(false);
+  const [sixteenAt, setSixteenAt] = useState<"above" | "below">("below");
   const [push, setPush] = useState("each");
   const [fine, setFine] = useState<Fine>(FINE_DEFAULT);
   const [restarting, setRestarting] = useState(false);
@@ -186,6 +196,9 @@ export function ControlBar() {
   const { ref, pos, grip } = usePosition();
   const [help, setHelp] = useHelp();
   const helpRoots = ["controls-help", "controls-help-below"].map((id) => document.getElementById(id));
+  // maiden listens on this Mac only (grey-area/mac/listen-local.py), so a page opened on an
+  // iPad would find no maiden at its own 127.0.0.1
+  const onThisMac = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 
   // stopped (the link line says so, face.ts), or quitting: restarting and the input need a
   // running Grey Area, so they wait. When it starts again (from the terminal), show the new
@@ -216,6 +229,16 @@ export function ControlBar() {
 
   useEffect(() => {
     getInfo().then(setInfo);
+    const offFaceSize = onFaceSize(setFaceSizeState);
+    const offSixteen = onSixteen(setSixteen);
+    // where the 16n sits: above the grid, or below it (the default)
+    const where = (o: string[]) => {
+      const s = o.indexOf("sixteen");
+      const g = o.indexOf("grid");
+      if (s >= 0 && g >= 0) setSixteenAt(s < g ? "above" : "below");
+    };
+    where(devicesState().order);
+    const offDevices = onDevices((s) => where(s.order));
     const offGrid = onGrid(setGrid);
     const offArc = onArc((s, p, f) => {
       setArc(s);
@@ -223,6 +246,9 @@ export function ControlBar() {
       setFine(f);
     });
     return () => {
+      offFaceSize();
+      offSixteen();
+      offDevices();
       offGrid();
       offArc();
     };
@@ -290,6 +316,39 @@ export function ControlBar() {
           </BarButton>
         )}
 
+        {/* the face itself: a skin can offer the shields face (the norns shield's own
+            square board, its screen big in the middle), which this browser remembers on
+            its own, so an iPad can go shields while this Mac stays full */}
+        <BarMenu label="norns" icon={<MonitorIcon />}>
+          <DropdownMenuLabel>Face</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={faceSize}
+            onValueChange={(v) => (v === "shields" || v === "full") && setFaceSize(v)}
+          >
+            <DropdownMenuRadioItem value="full">Full size</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="shields">Shields</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </BarMenu>
+        {/* a 16n faderbank to scripts (CC 32-47 on channel 1, named "16n"), drawn over the
+            face's link to matron, so it works on an iPad too (sixteen.ts). On or off, and
+            where it sits relative to the grid (below it by default) */}
+        <BarMenu label="16n faderbank" icon={<SlidersVerticalIcon />}>
+          <DropdownMenuLabel>16n faderbank</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={sixteen ? "on" : "off"} onValueChange={(v) => setSixteenOn(v === "on")}>
+            <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="on">On</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>Place</DropdownMenuLabel>
+          <DropdownMenuRadioGroup
+            value={sixteenAt}
+            onValueChange={(v) => (v === "above" || v === "below") && setSixteenWhere(v)}
+          >
+            <DropdownMenuRadioItem value="above">Above the grid</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="below">Below the grid</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </BarMenu>
+
         {(info.grid || info.arc) && <Separator orientation="vertical" />}
         {info.grid && (
           <BarMenu label="Virtual grid" icon={<Grid3X3Icon />}>
@@ -335,7 +394,7 @@ export function ControlBar() {
           </BarMenu>
         )}
 
-        {(info.mic || info.open || info.maiden) && <Separator orientation="vertical" />}
+        {(info.mic || info.lan || info.open || (info.maiden && onThisMac)) && <Separator orientation="vertical" />}
         {/* norns' inputs: whatever macOS has as its sound input (the built-in mic, an audio
             interface, a loopback driver), opened only at start, so a change restarts. The
             setting and the API keep their old name, mic (GA_MIC, /api/mic, settings/mic) */}
@@ -369,6 +428,42 @@ export function ControlBar() {
             </p>
           </BarMenu>
         )}
+        {/* the face on this network too, for an iPad or another Mac: off until asked for, since
+            anything on the network can then press the grid and arc, drop sound files and
+            restart or stop Grey Area (face-server.py, /api/lan, settings/lan) */}
+        {info.lan && (
+          <BarMenu
+            label={`iPad / LAN ${info.lan}`}
+            icon={info.lan === "on" ? <TabletSmartphoneIcon /> : <WifiOffIcon />}
+            disabled={restarting || stopped}
+          >
+            <DropdownMenuLabel>iPad / LAN</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              aria-describedby="lan-note"
+              value={info.lan}
+              onValueChange={(v) =>
+                v !== info.lan &&
+                ask({
+                  title: v === "on" ? "Serve the face to this network?" : "Serve it on this Mac only?",
+                  description:
+                    v === "on"
+                      ? "Grey Area will restart. Anything on this network can then use it."
+                      : "Grey Area will restart.",
+                  action: "Restart",
+                  path: `/api/lan?on=${v === "on" ? 1 : 0}`,
+                })
+              }
+            >
+              <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="on">On</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            {/* not a menu item, so the radio group points at it for screen readers */}
+            <p id="lan-note" className="px-1.5 py-1 text-xs text-muted-foreground">
+              {info.lanurl ? `Open ${info.lanurl} on the iPad` : "An iPad or another Mac can open this page"}
+            </p>
+          </BarMenu>
+        )}
         {info.open && (
           <BarMenu label="Open in Finder" icon={<FolderOpenIcon />}>
             <DropdownMenuItem onSelect={() => post("/api/open?what=folder")}>Grey Area</DropdownMenuItem>
@@ -376,7 +471,7 @@ export function ControlBar() {
             <DropdownMenuItem onSelect={() => post("/api/open?what=tape")}>Tapes</DropdownMenuItem>
           </BarMenu>
         )}
-        {info.maiden && (
+        {info.maiden && onThisMac && (
           <BarButton label="maiden" asChild>
             <a href={info.maiden} target="_blank" rel="noreferrer">
               <SquareCodeIcon />
@@ -385,6 +480,8 @@ export function ControlBar() {
         )}
 
         <Separator orientation="vertical" />
+        {/* how hard the Mac is working: JACK's DSP load, and each part's CPU in its tooltip */}
+        <Meter />
         {/* the screenshot is used less than the rest, so it sits at the end, before the
             shortcuts toggle and the panel (Matt, 2026-11-28) */}
         <BarButton
@@ -415,7 +512,7 @@ export function ControlBar() {
         (root) =>
           root &&
           createPortal(
-            <ControlsHelp show={help} grid={grid.size > 0} arc={arc.size > 0} push={push} />,
+            <ControlsHelp show={help} grid={grid.size > 0} arc={arc.size > 0} sixteen={sixteen} push={push} />,
             root,
             root.id,
           ),

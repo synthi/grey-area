@@ -53,6 +53,21 @@ void dev_list_init(void) {
     dq.tail = NULL;
 }
 
+// grey-area: the virtual device named name ("virtual", "16n"), or NULL.
+// Virtual devices are only removed at exit, so the pointer stays good.
+union dev *dev_list_get_virtual(const char *name) {
+    pthread_mutex_lock(&lock);
+    for (struct dev_node *dn = dq.head; dn != NULL; dn = dn->next) {
+        if (dn->d->base.type == DEV_TYPE_MIDI_VIRTUAL && dn->d->base.name != NULL &&
+            strcmp(dn->d->base.name, name) == 0) {
+            pthread_mutex_unlock(&lock);
+            return dn->d;
+        }
+    }
+    pthread_mutex_unlock(&lock);
+    return NULL;
+}
+
 union event_data *post_add_event(union dev *d, event_t event_type) {
     if (d == NULL) {
         fprintf(stderr, "dev_list_add: error allocating device data\n");

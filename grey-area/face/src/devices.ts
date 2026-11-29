@@ -1,15 +1,17 @@
-// devices.ts - places the norns, the virtual grid and the virtual arc on the page, and lets
-// them be put in another order.
+// devices.ts - places the norns, the virtual 16n, the virtual grid and the virtual arc on the
+// page, and lets them be put in another order.
 //
 // The sums are in layout.ts: on a wide window the devices are scaled to fit its height, with
 // the first one on the left and the rest stacked on its right when that draws them bigger than
-// one column does; a narrow window keeps one column and scrolls. This file measures the page,
-// moves the three blocks (#device, #grid-wrap, #arc-wrap: absolutely placed in #devices) and
-// animates them when they move.
+// one column does (or, with the shields face, the instruments at the whole width under it);
+// a narrow window keeps one column and scrolls. This file measures the page, moves the blocks
+// (#device, #sixteen-wrap, #grid-wrap, #arc-wrap: absolutely placed in #devices) and animates
+// them when they move.
 //
 // The order is changed by dragging a block's grab spot (its top-right corner), or with the arrow
 // keys on a focused spot (src/bar/device-handles.tsx draws the spots and calls startDrag, moveBy
-// and resetOrder). It is saved in this browser as { order: [...] }, an object so a later "drag
+// and resetOrder), or by the 16n's menu (setSixteenWhere: above or below the grid, below by
+// default). It is saved in this browser as { order: [...] }, an object so a later "drag
 // anywhere" can keep positions beside it. The controls help lists the devices in the same
 // order (onDevices).
 //
@@ -27,8 +29,9 @@ const TOP = 70; // the logo and the control bar: 16 + 38 + 16 (main's padding-to
 const BOTTOM = 16;
 const WIDE = 768; // narrower windows keep one column that scrolls (Tailwind's md)
 const MIN_SCALE = 0.4; // below this a fitted column scrolls instead of shrinking
+const MAX_SCALE = 1.2; // above this the page stops growing: past it the sums stop making sense
 // each block's height / width until it can be measured (norns before its skin has loaded)
-const FALLBACK: Record<DeviceId, number> = { norns: 1030 / 1575, grid: 0.5, arc: 0.286 };
+const FALLBACK: Record<DeviceId, number> = { norns: 1030 / 1575, sixteen: 125.73 / 254, grid: 0.5, arc: 0.286 };
 // Animate UI's spring.reflow and transition.fade (@animate-ui/react/utils/motion), copied
 // here so the layout doesn't load React
 const REFLOW = { type: "spring", stiffness: 500, damping: 40 } as const;
@@ -37,6 +40,7 @@ const FADE = { duration: 0.2, ease: [0.23, 1, 0.32, 1] } as const;
 const container = document.getElementById("devices");
 const blocks = {
   norns: document.getElementById("device"),
+  sixteen: document.getElementById("sixteen-wrap"),
   grid: document.getElementById("grid-wrap"),
   arc: document.getElementById("arc-wrap"),
 } as Record<DeviceId, HTMLElement | null>;
@@ -147,7 +151,7 @@ function arrange(box: DOMRect): Fit {
   const wide = document.documentElement.clientWidth >= WIDE;
   const top = box.top + window.scrollY;
   const area: Area = { x: 0, y: 0, w: box.width, h: wide ? vh - top - BOTTOM : vh - TOP - BOTTOM };
-  const opts = { gap: GAP, fitHeight: wide, minScale: MIN_SCALE };
+  const opts = { gap: GAP, fitHeight: wide, minScale: MIN_SCALE, maxScale: MAX_SCALE };
   const f = fit(boxes, area, opts);
   const hb = help?.getBoundingClientRect();
   if (!wide || !hb || !hb.width || !hb.height) return f;
@@ -294,7 +298,21 @@ export function moveBy(id: DeviceId, by: number) {
   if (announcer) announcer.textContent = `Moved ${DEVICE_NAMES[id]}, ${now.indexOf(id) + 1} of ${now.length}`;
 }
 
-/** back to norns, grid, arc (a double click on any grab spot) */
+/** puts the 16n just above or below the grid (the bar's 16n menu); returns whether it moved */
+export function setSixteenWhere(where: "above" | "below"): boolean {
+  if (drag) return false;
+  const rest = order.filter((id) => id !== "sixteen");
+  const grid = rest.indexOf("grid");
+  if (grid < 0) return false;
+  const next = moveTo(order, "sixteen", where === "above" ? grid : grid + 1);
+  if (next.join() === order.join()) return false;
+  setOrder(next);
+  reorderPage();
+  layout(true);
+  return true;
+}
+
+/** back to norns, grid, 16n, arc (a double click on any grab spot) */
 export function resetOrder() {
   if (drag) return;
   setOrder([...DEVICES]);

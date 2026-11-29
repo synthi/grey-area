@@ -32,6 +32,7 @@
 #include <nanomsg/ws.h>
 
 #include "events.h"
+#include "device/device_midi.h"
 #include "face_link.h"
 #include "hardware/screen/ssd1322.h"
 
@@ -93,6 +94,11 @@ static int handle(const char *buf, int len) {
         post_key((int)a, (int)b);
     } else if (s[0] == 'e' && a >= 1 && a <= 3 && b != 0 && b >= -64 && b <= 64) {
         post_enc((int)a, (int)b);
+    } else if (s[0] == 'f' && a >= 1 && a <= 16 && b >= 0 && b <= 127) {
+        // the web page's 16n faderbank: fader a at value b, as CC 32+a-1 on
+        // channel 1, into the virtual device scripts know as "16n"
+        uint8_t cc[3] = {0xb0, (uint8_t)(31 + a), (uint8_t)b};
+        dev_midi_virtual_inject("16n", cc, sizeof(cc));
     }
     return 0;
 }

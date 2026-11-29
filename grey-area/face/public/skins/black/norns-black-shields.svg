@@ -1,0 +1,35 @@
+<svg width="851" height="801" viewBox="0 0 851 801" fill="none" xmlns="http://www.w3.org/2000/svg">
+<!-- the black norns shield, from its Eagle files (85.09 x 80.01 mm, 0.1 mm units):
+     K1 and E1 at the back right beside the audio jacks, K2 K3 E3 E2 along the front,
+     nothing beside the screen, so it takes the middle. skin.json's shields block
+     holds the geometry. -->
+<rect x="0.5" y="0.5" width="850" height="800" rx="25.4" fill="#0C0C0D" stroke="#161618" stroke-width="3.1"/>
+<!-- the screen's glass. The board has room between the two rows of controls (the band runs
+     143.9 to 656.2 with the controls at the normal norns' size), and the screen takes it:
+     2:1, centred, as big as the board's width allows - 720 x 360 units against a real
+     shield's 582 x 291, so the canvas comes out over half again the full face's. -->
+<rect x="45.5" y="203" width="760" height="395" rx="12" fill="black" stroke="#1B1B1D" stroke-width="4.15"/>
+<!-- K1 / E1, the pair at the back right. The controls are drawn at the same size as
+     the full face's on screen (encoders 55 units, keys 35: the shield face is drawn at
+     564 px for an 851-unit board, the full face at 760 for 1575), so the small board
+     keeps the norns' own feel and the screen keeps the room. -->
+<circle cx="571.5" cy="88.9" r="35" fill="#050505" stroke="#222225" stroke-width="2.9"/>
+<circle cx="571.5" cy="88.9" r="29" fill="#1B1B1D" stroke="#222225" stroke-width="6.2"/>
+<circle cx="723.9" cy="88.9" r="55" fill="#050505" stroke="#222225" stroke-width="2.9"/>
+<circle cx="723.9" cy="88.9" r="40" fill="#1B1B1D" stroke="#222225" stroke-width="6.2"/>
+<!-- the front row: K2, K3, E3, E2 -->
+<circle cx="114.3" cy="711.2" r="35" fill="#050505" stroke="#222225" stroke-width="2.9"/>
+<circle cx="114.3" cy="711.2" r="29" fill="#1B1B1D" stroke="#222225" stroke-width="6.2"/>
+<circle cx="266.7" cy="711.2" r="35" fill="#050505" stroke="#222225" stroke-width="2.9"/>
+<circle cx="266.7" cy="711.2" r="29" fill="#1B1B1D" stroke="#222225" stroke-width="6.2"/>
+<circle cx="520.7" cy="711.2" r="55" fill="#050505" stroke="#222225" stroke-width="2.9"/>
+<circle cx="520.7" cy="711.2" r="40" fill="#1B1B1D" stroke="#222225" stroke-width="6.2"/>
+<circle cx="723.9" cy="711.2" r="55" fill="#050505" stroke="#222225" stroke-width="2.9"/>
+<circle cx="723.9" cy="711.2" r="40" fill="#1B1B1D" stroke="#222225" stroke-width="6.2"/>
+<!-- the case screws -->
+<circle cx="34.9" cy="34.9" r="12.7" fill="#101012" stroke="#161618" stroke-width="2"/>
+<circle cx="236.5" cy="34.9" r="14.3" fill="#101012" stroke="#161618" stroke-width="2"/>
+<circle cx="816.1" cy="34.9" r="12.7" fill="#101012" stroke="#161618" stroke-width="2"/>
+<circle cx="816.1" cy="765.2" r="12.7" fill="#101012" stroke="#161618" stroke-width="2"/>
+<circle cx="34.9" cy="765.2" r="12.7" fill="#101012" stroke="#161618" stroke-width="2"/>
+</svg>

@@ -19,6 +19,10 @@ export interface Info {
   device: string | null;
   /** maiden's URL, or null when it isn't built */
   maiden: string | null;
+  /** the face served to this network too (for an iPad), or null when it can't be changed here */
+  lan: "on" | "off" | null;
+  /** the address to open on an iPad or another Mac, or null when the face is this Mac only */
+  lanurl: string | null;
 }
 
 export const NO_SERVER: Info = {
@@ -30,6 +34,8 @@ export const NO_SERVER: Info = {
   mic: null,
   device: null,
   maiden: null,
+  lan: null,
+  lanurl: null,
 };
 
 export async function getInfo(): Promise<Info> {
@@ -39,6 +45,29 @@ export async function getInfo(): Promise<Info> {
     return { ...NO_SERVER, ...(await r.json()) };
   } catch {
     return NO_SERVER;
+  }
+}
+
+/** how hard the Mac is working, for the bar's meter (grey-area/mac/face-server.py, /api/stats) */
+export interface Stats {
+  /** JACK's DSP load: how full the audio thread is, percent, or null while JACK isn't running */
+  dsp: number | null;
+  /** what each part of Grey Area takes of a CPU, percent */
+  procs: Record<string, number>;
+  /** the parts' total, percent, or null before the first sample */
+  total: number | null;
+}
+
+/** the stats, or null when the face server isn't there (any other static server) */
+export async function getStats(): Promise<Stats | null> {
+  try {
+    const r = await fetch("/api/stats", { headers: HEADERS, cache: "no-store" });
+    if (!r.ok) return null;
+    const s = (await r.json()) as Partial<Stats>;
+    if (typeof s.dsp !== "number" && s.dsp !== null) return null; // not this server's answer
+    return { dsp: s.dsp ?? null, procs: s.procs ?? {}, total: s.total ?? null };
+  } catch {
+    return null;
   }
 }
 

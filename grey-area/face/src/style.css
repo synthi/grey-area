@@ -84,5 +84,18 @@ main { color: var(--fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helv
 #arc .cap { fill: #1B1B1D; stroke: #222225; stroke-width: 1; cursor: pointer; }
 #arc .cap.down { fill: #222225; stroke: rgba(255, 255, 255, 0.4); }
 #arc.nokey .cap { cursor: inherit; pointer-events: none; }
+/* the virtual 16n faderbank: the same frame as the arc's, and the panel drawn to the
+   hardware's own size (254 x 125.73 mm, sixteen 4 x 66 mm slots 15.24 mm apart) so the
+   faders come out life size at the grid 128's width (sixteen.ts reads the SVG's box) */
+#sixteen-wrap { container-type: inline-size; border: 1.5px solid #161618; border-radius: 10px; background: #0C0C0D; }
+#sixteen { display: block; margin: 2.4cqw; width: calc(100% - 4.8cqw); height: auto;
+  user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }
+#sixteen .slot { fill: #050505; stroke: #222225; stroke-width: 0.5; }
+#sixteen .cap ellipse { fill: #1B1B1D; stroke: #222225; stroke-width: 0.5; }
+#sixteen .cap ellipse.top { fill: #232327; stroke: none; }
+#sixteen .cap .line { stroke: var(--led); stroke-width: 1.1; stroke-linecap: round;
+  opacity: calc(0.12 + var(--l, 0) * 0.78); }
+#sixteen .cap:hover ellipse, #sixteen .cap.drag ellipse { stroke: #3a3a3f; }
+#sixteen .hole { fill: #101012; }
 #audio-alert { max-width: 640px; padding: 8px 14px; border: 1px solid var(--err); border-radius: 6px;
   color: var(--err); text-align: center; }

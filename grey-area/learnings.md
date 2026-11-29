@@ -213,6 +213,16 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
 
 ## Sound out (JACK on CoreAudio)
 
+- **When you list CoreAudio devices with `jackd -d coreaudio -l`, don't leave it running.** On the
+  install Mac (2026-11-28) it printed the device list, then said "Cannot initialize driver" and
+  "Failed to open server", and still left a `default` server behind. The first start's own jackd
+  then died with "`default' server already active", crone fell back to libjack's auto-start
+  (`jackd -T -ndefault -T -d coreaudio`, so no 48 kHz, no 128 frames and no `-P` device) and the
+  report was JACK ✗, crone ✗, SuperCollider ✗ ("didn't answer matron") while matron, face and
+  maiden came up. `pgrep -fl jackd` shows the impostor (its arguments are the tell); `run stop`,
+  kill it, start again, and everything is ✗-free. `run devices` doesn't touch jackd, so it is the
+  safe way to look at audio devices.
+
 - **When you want JACK on CoreAudio to open the output only, give it the device's UID with -P,
   never `-P none`.** With no UID, jack2 1.9.22 (JackCoreAudioDriver.mm, SetupDevices) asks for
   the default duplex device; when the default input and output are different devices (a
@@ -278,6 +288,16 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   at boot whose engine hangs would otherwise make every load in the sweep look hung.
 - **When something breaks, reproduce it in the cloud first and run the null case there**
   (Benjolis hung the same way without sc3-plugins before the fix was trusted).
+- **To prove OSC reaches norns, wrap the three entry points from the REPL rather than listening
+  for a reaction.** `/remote/key`, `/remote/enc` and `/remote/brd` end in `_norns.key`,
+  `_norns.enc` and `keyboard.process` (`lua/core/osc.lua`), all plain table fields, so
+  `_osc_k=_norns.key _norns.key=function(n,z) table.insert(log, n..' '..z) _osc_k(n,z) end`
+  (with a log table of its own) records what arrived without touching the loaded script. Sent
+  from a second process with a hand-built OSC message, all of it came back: `key 2 1` and
+  `key 2 0` (arguments), `key 3 1` and `key 3 0` (`/remote/key/3`, the number in the path),
+  `enc 1 -3` and `enc 2 5` (deltas keep their sign), `brd 1 1 1`. Put the fields back after.
+  A script load empties the log: `script.lua` gives `_G` a metatable into a fresh `state` table
+  on every `Script.clear()`, so the probe's globals are gone while the process keeps running.
 
 - **When a compiler warns about upstream code (`-Wdangling-gsl` in crone's Client.h), check it
   with AddressSanitizer before calling it harmless.** Build into its own waf out dir with gcc and
@@ -361,6 +381,14 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   (the stacking, expand-on-hover and swipe transforms) for Animate UI's springs, so the drop
   toasts keep their design only with `animate all --exclude toast`. (drop toasts PR)
 
+- **When you read another program's numbers once a second, give it a pty, not a pipe.**
+  `jack_cpu_load` prints its line with `printf` and never flushes: over a pipe the lines stay in
+  libc's buffer (4 KB, a few minutes of them) until it fills or the program exits, so the bar's
+  meter had a live child, no readings, and no error, while the same command on a terminal printed
+  a line a second. A pty (`pty.openpty()`, its slave as the child's stdout, the master `select`ed
+  and read with `os.read`) makes it line buffered: the DSP load arrived at once, 3.6 to 7.5 % with
+  a script loaded. `os.read` rather than the file object, which would buffer again. (CPU meter PR)
+
 ## Checking against the device
 
 - **When a change makes Grey Area draw something the device doesn't (a convenience, like
@@ -400,3 +428,57 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   (their layout glide has only started), so for its first ~100 ms its text sat over theirs in
   mid-animation screenshots. A 0.1 s wait on the entrance (about 80% of `spring.reflow`'s way)
   cleared it. (Face polish PR)
+- **When a server that only answered `127.0.0.1` is opened to the LAN, allow this Mac's own
+  names and addresses as Hosts instead of allowing any Host and trusting Origin.** The face
+  checks Host before anything else, so serving an iPad needed a second list: the host name with
+  and without `.local`, `getaddrinfo`'s IPv4 addresses, and the address a UDP `connect` to
+  TEST-NET-1 picks (it sends nothing; it only asks the route, so it is the one a router hands
+  out). A page on another name still presents a Host the list doesn't hold, so DNS rebinding
+  stays out, and the `X-Grey-Area` header keeps other sites out of `/api/*`. The opt-in is a
+  file the run script reads at start (`settings/lan`, like `settings/mic`), because a server
+  can't open a second address once it is up: the bar saves it and restarts, and that restart
+  drops the one variable from the environment so the file applies. Comparisons are lowercased:
+  Safari sends the name as it was typed, and `getaddrinfo` doesn't. (LAN access PR)
+- **A page served over the LAN has more than one server behind it: open every one the page
+  talks to, not just the one that serves it.** The iPad showed the page and a working virtual
+  grid, a black screen, dead keys and an amber "Reconnecting": the grid goes through
+  face-server.py, but the screen, keys and encoders go straight to matron's link
+  (`ws://127.0.0.1:5558`, `matron/src/platform/face_link.c`), and an iPad's own 127.0.0.1 is
+  the iPad. The setting now starts matron too (`GA_FACE_URL=ws://0.0.0.0:5558`, nanomsg's ws
+  transport takes 0.0.0.0 or `*`), and the page asks `/api/info` for `lan` and then uses the
+  address the bar shows - the IPv4 one, which also saves it from a `.local` name's IPv6
+  answers, on which matron doesn't listen - except on this Mac, where 127.0.0.1 is right even
+  when matron listens everywhere. Two traps: an *empty* `GA_FACE_URL` in the environment is not
+  the same as none (matron binds the empty string, fails, and has no link at all), and the
+  restart after a setting change has to drop **all** of that setting's variables
+  (`GA_FACE_HOST` and `GA_FACE_URL`), or turning LAN off leaves the link open. (LAN access PR)
+- **A virtual device is only "detected" if it answers the library's handshake, not if it
+  sends the right CCs.** Two different 16n behaviours to copy: the faders are CC 32-47 on
+  channel 1, and the config dump (`f0 7d 00 00 0f <device> <maj.min.pt> <86 bytes> f7`) is
+  what makes p3r7's `_16n` start listening at all - it asks (`f0 7d 00 00 1f f7`) through the
+  device and waits for the dump before it trusts a single CC. So the virtual 16n in matron
+  (`device_midi_portable.c`) answers it, then sends its faders' CCs as the firmware does (one
+  second later there, from the forced control update; at once here), and keeps the faders as
+  they pass so a second request echoes where they are. The bytes come from the firmware's own
+  `initializeFactorySettings()`, not from a guess: the calibration is stored in 7-bit halves
+  (`(63 << 7) + 71` = 8135), which is also why every byte goes out masked with `0x7f`. Two
+  more traps: norns hands a sysex to Lua in **3-byte chunks** (matron's event data is 3 bytes),
+  so a library accumulates until it sees the `f7`; and `midi.devices[i].port` (the vport) is
+  what a library connects, not the device index - and it is `nil` for a while after a restart
+  while norns' mods add their own devices, so test it once the ports settle. (16n PR)
+- **A second face wants the real board's numbers, and its controls drawn at the first face's
+  size.** The shields face is the norns shield, so its geometry came from the Eagle files
+  (`85.09 x 80.01` mm board, the Pi's 55.88 mm plus a 24.13 mm front strip: K1/E1 at the back
+  right beside the jacks, K2 K3 E3 E2 along the front, nothing beside the screen) rather than
+  from a photo. Drawn at its own width (`w` in `skin.json`: 564 px for 851 units) its controls
+  would come out twice the size, so their radii were solved to land on the same on-screen size
+  as the black norns' (`55` units = 36.5 px against `76` at 760/1575 = 36.7 px; keys `35`
+  against `48` = 23.2 both). Controls at the first face's size are smaller than the shield's
+  own, and the band they leave between the rows (143.9 to 656.2) is then free: the screen takes
+  it - 720 x 360 units against a real 582 x 291, as wide as the board allows with 59 units of
+  air over the glass - which is the one place a *larger-than-life* measure costs nothing, since
+  no finger has to land on it. The layout's third arrangement - the face above, the instruments
+  at the window's whole width - only counts when the face is *narrower* than the instruments
+  and stays over half size; that is what a nearly-square face buys, and why the fill never
+  touches the full face (it would only shrink the screen - the split already uses the whole
+  width). (shields face PR)

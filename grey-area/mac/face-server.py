@@ -13,11 +13,20 @@ small API under /api/ for the page (grey-area/face/src/):
                               "grid", "arc", "restart", "mic" ("on" or "off" for this run,
                               null when there is no Mac audio to change), "device" (the
                               device GA_JACK_DEVICE names, which the input uses instead of
-                              Sound settings' input; null when it isn't set) and "maiden" (its
-                              URL, or null when it isn't built)
+                              Sound settings' input; null when it isn't set), "maiden" (its
+                              URL, or null when it isn't built), "lan" ("on" or "off": whether
+                              the face is served to this network too, null when it can't be
+                              changed) and "lanurl" (the address to open on an iPad, or null)
   GET  /api/status            {"audio": "stopped", "at": "HH:MM:SS"} once JACK has stopped on
                               its own (grey-area/mac/jack-watch.sh writes the status file),
                               else {"audio": "on"}; the page shows a banner from it (status.ts)
+  GET  /api/stats             how hard the Mac is working, for the bar's meter (meter.tsx):
+                              {"dsp": 5.9, "procs": {"jackd": 0.4, "crone": 2.0, "sclang":
+                              1.2, "scsynth": 3.1, "matron": 0.3}, "total": 7.0}
+                              dsp is JACK's DSP load, how full the audio thread is (the number
+                              to watch: near 100 the sound glitches), null when JACK isn't
+                              running; procs is what each part of Grey Area takes of a CPU
+                              (ps's pcpu: a decaying average of up to a minute)
   GET  /api/run/events        a live stream (server-sent events) that stays quiet until this
                               server is stopped, then says why, once, as a "run" event:
                               {"run": "stop"} or {"run": "restart"}, from what
@@ -44,6 +53,11 @@ and for the control bar (grey-area/face/src/bar/):
                               not only the microphone) in <work dir>/settings/mic, which
                               the run script reads at start, then restarts Grey Area with it
                               (a plain restart keeps the run's GA_MIC)
+  POST /api/lan?on=1|0        saves the iPad/LAN setting in <work dir>/settings/lan, which the
+                              run script reads at start (it serves the face with
+                              GA_FACE_HOST=0.0.0.0 then, and gives matron's link the same
+                              treatment through GA_FACE_URL), then restarts Grey Area with it (a
+                              plain restart keeps the run's GA_FACE_HOST and GA_FACE_URL)
 
 and the face page's virtual grid and arc (grey-area/face/src/grid.ts, arc.ts):
 
@@ -64,22 +78,34 @@ so matron opens them like devices reached through serialosc and has no code of i
 them. Each is listed only while it is on; turning it off makes matron remove it within half
 a second.
 
-It listens on this Mac only (127.0.0.1). Any web page open in a browser here can still
-send requests to 127.0.0.1, so the API answers only requests that come from the face page
-itself: the Host must be 127.0.0.1 or localhost (a page on another name pointed at this
-Mac by DNS can't pass), an Origin, when the browser sends one, must be this server's own,
-and a custom header (X-Grey-Area) must be present, which a page on another origin can't
-add without a CORS preflight that this server never approves (it has no OPTIONS handler).
-File names are reduced to a plain name with a sound file extension, so nothing can be written
-outside the audio folder. The event streams are GETs, which a browser's EventSource can't add
-a header to; they only read the LEDs and why the server is going, and a page on another origin
-can't read them (no CORS headers), so they check the Host and Origin only.
+It listens on this Mac only (127.0.0.1), unless the iPad/LAN setting is on, or GA_FACE_HOST
+names another address (0.0.0.0 serves this network, which is what <work dir>/settings/lan makes
+the run script set): the face can then be opened on an iPad or another Mac at
+http://<this Mac's address>:PORT, and anything on the network can use it too - press the grid
+and arc, drop sound files, restart or stop Grey Area - so it is off until asked for. The page
+draws the screen and sends the keys straight to matron, not through this server, so the same
+setting puts matron's link (ws://0.0.0.0:5558, run-norns-mac.sh's GA_FACE_URL) on the network
+as well; without it an iPad opens the page and has a black screen and dead keys, since the
+page's own 127.0.0.1 is the iPad. Any web page open in a browser here can still send requests
+to 127.0.0.1, so the API answers only requests that come from the face page itself: the Host
+must be 127.0.0.1, localhost, or (with the LAN setting on) one of this Mac's own names and
+addresses (a page on another name pointed at this Mac by DNS can't pass, so DNS rebinding
+fails), an Origin, when the browser sends one, must be this server's own, and a custom header
+(X-Grey-Area) must be present, which a page on another origin can't add without a CORS
+preflight that this server never approves (it has no OPTIONS handler). File names are reduced
+to a plain name with a sound file extension, so nothing can be written outside the audio
+folder. The event streams are GETs, which a browser's EventSource can't add a header to; they
+only read the LEDs and why the server is going, and a page on another origin can't read them
+(no CORS headers), so they check the Host and Origin only.
 """
+import atexit
 import json
 import os
+import pty
 import queue
 import re
 import select
+import shutil
 import signal
 import socket
 import struct
@@ -97,6 +123,40 @@ from serialosc_device import Device, osc_msg, parse  # noqa: E402
 SOUND_EXT = {".wav", ".wave", ".aif", ".aiff", ".flac", ".ogg"}
 MAX_BYTES = 2 * 1024 ** 3  # 2 GB; softcut's buffer holds about 5.8 minutes anyway
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
+LAN_BINDS = ("0.0.0.0", "::")  # GA_FACE_HOST values that serve this network
+
+
+def own_hosts():
+    """The names and addresses this Mac's face can be reached by from another device, besides
+    127.0.0.1 and localhost: its host name with and without .local (which the iPad's Safari finds
+    by Bonjour) and its IPv4 addresses. It also returns the address another device on this
+    network reaches it by: the one the route out picks, which is the one a router hands out."""
+    names, address = set(), None
+    try:
+        host = socket.gethostname()
+    except OSError:
+        host = ""
+    for name in {host, host.split(".")[0]}:
+        if name:
+            names.add(name)
+            if not name.endswith(".local"):  # gethostname has it already on this Mac
+                names.add(name + ".local")
+    try:
+        for info in socket.getaddrinfo(host, None, socket.AF_INET):
+            names.add(info[4][0])
+    except OSError:
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            # connecting a UDP socket sends nothing: it only picks the route (TEST-NET-1, never
+            # routed on a home network)
+            s.connect(("192.0.2.1", 9))
+            address = s.getsockname()[0]
+    except OSError:
+        pass  # no network: the names above are all there is
+    if address and not address.startswith("127."):
+        names.add(address)
+    return {h.lower() for h in names if h}, address
 
 
 def safe_name(name):
@@ -359,12 +419,185 @@ def stop_reason():
         return "stop"
 
 
+# ---- how hard the Mac is working (the bar's meter) ----
+
+# jack_cpu_load prints one line a second: "jack DSP load 3.398137" on this Mac's JACK
+DSP_RE = re.compile(r"DSP load\s+([0-9]+(?:\.[0-9]+)?)")
+PS_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s+(\S.*)$")
+# the parts of Grey Area the meter tells apart, by the first word of their command line, which
+# is how the run script starts them all (matron, crone and the SuperCollider ones by full path,
+# so that word is the program's name)
+PARTS = ("crone", "scsynth", "sclang", "matron")
+
+
+def part_of(args):
+    """Which part of Grey Area a ps command line is, or None (this server, ws-wrapper, ps...)."""
+    first = os.path.basename(args.split(None, 1)[0])
+    if first == "jackd" or first in PARTS:
+        return first
+    return "maiden" if "maiden server" in args else None
+
+
+def find_jack_cpu_load():
+    """jack_cpu_load, from the JACK the run script starts when it can be, else from PATH.
+
+    Homebrew's jack ships no tools here, so this Mac's is the 2023 JACK 1.9.22 in /usr/local,
+    which talks to the running server (both are protocol 9). The known places still come before
+    PATH's answer, so a Homebrew tool would win if one ever appears.
+    """
+    for path in ("/opt/homebrew/bin/jack_cpu_load", "/usr/local/bin/jack_cpu_load"):
+        if os.access(path, os.X_OK):
+            return path
+    return shutil.which("jack_cpu_load")
+
+
+class Stats:
+    """JACK's DSP load and the CPU each part of Grey Area takes, for the control bar's meter
+    (/api/stats, grey-area/face/src/bar/meter.tsx).
+
+    The DSP load is JACK's own measure of how full its audio thread is, and the one to watch:
+    near 100 the sound glitches and drops. jack_cpu_load is a JACK client that prints it once a
+    second, kept running for as long as this server rather than started per request (its first
+    line comes a second in, and a page would ask every 2 s). JACK_NO_START_SERVER stops it from
+    starting a JACK server of its own when there is none: libjack would otherwise leave a
+    `jackd -ndefault` behind that holds the output device, and the next start would have no
+    sound (grey-area/learnings.md). With JACK stopped it exits at once, is tried again every
+    3 s, and dsp stays null.
+
+    Each part's CPU is ps's pcpu: a decaying average of up to a minute on macOS, which a meter
+    wants (it moves without flickering) and which is cheap enough to ask once a second. Another
+    copy of Grey Area, or SuperCollider's own sclang, counts too, being worth seeing.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.dsp = None  # percent, or None while JACK isn't running
+        self.procs = {}  # part -> percent
+        self.child = None  # jack_cpu_load, while it runs
+        self.over = threading.Event()
+        threading.Thread(target=self.dsp_loop, daemon=True).start()
+        threading.Thread(target=self.cpu_loop, daemon=True).start()
+
+    def snapshot(self):
+        with self.lock:
+            dsp, procs = self.dsp, dict(self.procs)
+        return {"dsp": None if dsp is None else round(dsp, 1), "procs": procs,
+                "total": round(sum(procs.values()), 1) if procs else None}
+
+    def close(self):
+        """Stop jack_cpu_load, so a stopped server leaves nothing of its own running."""
+        self.over.set()
+        with self.lock:
+            child, self.child = self.child, None
+        if child is not None:
+            child.terminate()
+            try:
+                child.wait(1)
+            except subprocess.TimeoutExpired:
+                child.kill()
+
+    def dsp_loop(self):
+        exe = find_jack_cpu_load()
+        if exe is None:
+            sys.stderr.write("face-server: no jack_cpu_load, so no DSP load in the meter\n")
+            return
+        env = dict(os.environ, JACK_NO_START_SERVER="1")
+        while not self.over.is_set():
+            # a pty rather than a pipe: jack_cpu_load prints with printf and only empties a pipe
+            # when its buffer fills or it exits (and this keeps it running), while a terminal
+            # gets each line as it is printed
+            master, slave = pty.openpty()
+            try:
+                child = subprocess.Popen([exe], stdin=subprocess.DEVNULL, stdout=slave,
+                                         stderr=subprocess.DEVNULL, env=env, close_fds=True)
+            except OSError as e:
+                sys.stderr.write(f"face-server: can't run {exe} ({e}), so no DSP load\n")
+                os.close(master)
+                os.close(slave)
+                return
+            os.close(slave)
+            with self.lock:
+                self.child = child
+            self.read_dsp(child, master)
+            self.over.wait(3)  # JACK is down, or was restarted: ask it again in a moment
+
+    def read_dsp(self, child, fd):
+        """jack_cpu_load's lines from the pty's master, until it ends (JACK stopped, or it can't
+        talk to this server) or says nothing for 10 s (a JACK that is going), so that a fresh one
+        is started."""
+        buf, last = b"", time.monotonic()
+        try:
+            while not self.over.is_set():
+                if time.monotonic() - last > 10:
+                    return
+                try:
+                    ready = select.select([fd], [], [], 1.0)[0]
+                except (OSError, ValueError):  # close() took the fd
+                    return
+                if not ready:
+                    if child.poll() is not None:
+                        return
+                    continue
+                try:
+                    data = os.read(fd, 4096)
+                except OSError:  # EIO: the child closed its side of the pty
+                    return
+                if not data:
+                    return
+                last = time.monotonic()
+                buf += data
+                while True:
+                    ends = [i for i in (buf.find(b"\n"), buf.find(b"\r")) if i >= 0]
+                    if not ends:
+                        break
+                    line, buf = buf[:min(ends)], buf[min(ends) + 1:]
+                    m = DSP_RE.search(line.decode("utf-8", "replace"))
+                    if m:
+                        with self.lock:
+                            self.dsp = float(m.group(1))
+        finally:
+            child.terminate()
+            try:
+                child.wait(1)
+            except subprocess.TimeoutExpired:
+                child.kill()
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            with self.lock:
+                self.child, self.dsp = None, None
+
+    def cpu_loop(self):
+        while not self.over.wait(1.0):
+            try:
+                out = subprocess.run(["ps", "-axo", "pcpu=,args="], stdin=subprocess.DEVNULL,
+                                     capture_output=True, text=True, encoding="utf-8",
+                                     errors="replace", timeout=5).stdout
+            except (OSError, subprocess.SubprocessError):
+                continue
+            procs = {}
+            for line in out.splitlines():
+                m = PS_RE.match(line)
+                if m is None:
+                    continue
+                part = part_of(m.group(2))
+                if part is not None:
+                    procs[part] = procs.get(part, 0.0) + float(m.group(1))
+            with self.lock:
+                self.procs = {k: round(v, 1) for k, v in procs.items()}
+
+
 class Handler(SimpleHTTPRequestHandler):
     user_dir = ""
     status_file = ""
     port = 0
     virtual = None  # Virtuals
     lifecycle = None  # Lifecycle
+    stats = None  # Stats
+    hosts = LOCAL_HOSTS  # the Host (and Origin) names the API answers to
+    lan = "off"  # whether the face is served to this network too (GA_FACE_HOST)
+    lan_url = None  # the address to open on an iPad, when it is
 
     def end_headers(self):
         if not self.path.startswith("/api/"):
@@ -377,12 +610,14 @@ class Handler(SimpleHTTPRequestHandler):
         sys.stderr.write("face-server: " + (fmt % args) + "\n")
 
     def api_allowed(self, need_header=True):
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         origin = self.headers.get("Origin")
-        ok_origins = {f"http://{h}:{self.port}" for h in LOCAL_HOSTS}
-        if host not in LOCAL_HOSTS:
+        # with the face on the network (the iPad/LAN setting) these hold this Mac's own names and
+        # addresses as well; a Host it doesn't know is refused, whoever points it here
+        ok_origins = {f"http://{h}:{self.port}" for h in self.hosts}
+        if host not in self.hosts:
             return False
-        if origin is not None and origin not in ok_origins:
+        if origin is not None and origin.lower() not in ok_origins:
             return False
         return not need_header or self.headers.get("X-Grey-Area") == "1"
 
@@ -418,9 +653,15 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.reply(200, {"audio": True, "open": sys.platform == "darwin",
                                         "grid": self.has_virtual(), "arc": self.has_virtual(),
                                         "restart": restart, "mic": mic, "device": device,
-                                        "maiden": os.environ.get("GA_FACE_MAIDEN") or None})
+                                        "maiden": os.environ.get("GA_FACE_MAIDEN") or None,
+                                        # a setting to save and restart with: only worth
+                                        # offering when the run script started this server
+                                        "lan": self.lan if restart else None,
+                                        "lanurl": self.lan_url})
             if url.path == "/api/status":
                 return self.reply(200, self.audio_status())
+            if url.path == "/api/stats":
+                return self.reply(200, self.stats.snapshot() if self.stats else {})
             return self.reply(404, {"error": "no such call"})
         return super().do_GET()
 
@@ -437,18 +678,26 @@ class Handler(SimpleHTTPRequestHandler):
             if not can_restart():
                 return self.reply(503, {"error": "not started by run-norns-mac.sh"})
             return self.run_detached("stop", "quit")
-        if url.path in ("/api/restart", "/api/mic"):
+        if url.path in ("/api/restart", "/api/mic", "/api/lan"):
             if not can_restart():
                 return self.reply(503, {"error": "not started by run-norns-mac.sh"})
-            if url.path == "/api/mic":
+            # the input and the iPad/LAN setting are files in <work dir>/settings the run script
+            # reads at start, so a change saves the file and restarts without the run's own
+            # variables for it: GA_MIC, and GA_FACE_HOST with GA_FACE_URL, which puts matron's
+            # link on the network too (the page talks to matron directly)
+            name, drop = {"mic": ("mic", ("GA_MIC",)),
+                          "lan": ("lan", ("GA_FACE_HOST", "GA_FACE_URL"))}.get(
+                              url.path.rsplit("/", 1)[1], (None, ()))
+            if name is not None:
                 on = q.get("on", [""])[0]
                 if on not in ("0", "1"):
                     return self.reply(400, {"error": "on is 0 or 1"})
                 folder = os.path.join(os.environ["GA_WE"], "settings")
                 os.makedirs(folder, exist_ok=True)
-                with open(os.path.join(folder, "mic"), "w") as f:
+                with open(os.path.join(folder, name), "w") as f:
                     f.write("on\n" if on == "1" else "off\n")
-            return self.restart_grey_area(drop_mic=url.path == "/api/mic")
+                return self.restart_grey_area(drop=drop)
+            return self.restart_grey_area()
         if url.path in ("/api/grid", "/api/grid/key", "/api/arc", "/api/arc/enc", "/api/arc/key"):
             if not self.has_virtual():
                 return self.reply(503, {"error": f"no virtual grid or arc (port {VIRTUAL_PORT} is taken)"})
@@ -476,10 +725,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(200, {})
         return self.reply(404, {"error": "no such call"})
 
-    def restart_grey_area(self, drop_mic=False):
-        # A plain restart keeps this run's GA_MIC; after a mic change it goes without, so the
-        # setting just saved (<work dir>/settings/mic) applies
-        env = {k: v for k, v in os.environ.items() if not (drop_mic and k == "GA_MIC")}
+    def restart_grey_area(self, drop=()):
+        # A plain restart keeps this run's GA_MIC and network settings (GA_FACE_HOST, and
+        # GA_FACE_URL for matron's link); after a setting change the ones just saved go from the
+        # environment, so the file applies
+        env = {k: v for k, v in os.environ.items() if k not in drop}
         return self.run_detached("restart", "restarting", env)
 
     def run_detached(self, cmd, answer, env=None):
@@ -631,11 +881,28 @@ def main():
     Handler.port = port
     Handler.virtual = Virtuals()
     Handler.lifecycle = Lifecycle()
+    Handler.stats = Stats()
+    atexit.register(Handler.stats.close)
+
+    # GA_FACE_HOST=0.0.0.0 (what run-norns-mac.sh sets when <work dir>/settings/lan is on, the
+    # bar's iPad/LAN setting) serves the face to this network too, so an iPad or another Mac can
+    # open it; the API then also answers to this Mac's own names and addresses
+    bind = (os.environ.get("GA_FACE_HOST") or "127.0.0.1").strip()
+    if bind in LAN_BINDS:
+        names, address = own_hosts()
+        Handler.hosts = LOCAL_HOSTS | names
+        url_host = address or socket.gethostname() or "127.0.0.1"
+        if "." not in url_host:
+            url_host += ".local"
+        Handler.lan = "on"
+        Handler.lan_url = f"http://{url_host}:{port}"
+        sys.stderr.write(f"face-server: on this network too, at {Handler.lan_url}\n")
 
     # run-norns-mac.sh's stop() ends this server with a SIGTERM, at the same moment as matron.
     # The page then can't tell a stop from a restart on its own (both just drop the link), so
     # first tell it which, then go
     def on_term(signum, frame):
+        Handler.stats.close()  # jack_cpu_load would otherwise outlive the server
         Handler.lifecycle.bye(stop_reason())
         sys.exit(0)
 
@@ -644,7 +911,7 @@ def main():
     def handler(*a, **kw):
         return Handler(*a, directory=face_dir, **kw)
 
-    ThreadingHTTPServer(("127.0.0.1", port), handler).serve_forever()
+    ThreadingHTTPServer((bind, port), handler).serve_forever()
 
 
 if __name__ == "__main__":

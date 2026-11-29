@@ -4,13 +4,15 @@
 // sends a binary frame whenever the panel changes; this page sends back
 //   "k <n> <z>"  key n (1-3) down (1) or up (0)
 //   "e <n> <d>"  encoder n (1-3) turned d detents
+//   "f <n> <v>"  the 16n's fader n (1-16) at value v (0-127) (sixteen.ts)
 //   "h"          hello: send the current frame
-// matron posts those as the same key and encoder events the device's own
-// controls make.
+// matron posts the keys and encoders as the same events the device's own
+// controls make, and the faders as MIDI into its virtual 16n device.
 //
 // The art is a skin: an SVG plus skin.json saying where the screen and the
 // six controls are, in the SVG's own coordinates. Swap skins with ?skin=name
-// (a folder in skins/). Nothing here knows what the art looks like.
+// (a folder in skins/), and a skin's shields face with ?face=shields|full.
+// Nothing here knows what the art looks like.
 
 import { forPageUI } from "./keys";
 import { W, H, parseFrame, render, hexToLinear } from "./light";
@@ -20,7 +22,9 @@ import { listenForEnding, onEnding, type Ending } from "./run-ending";
 
 const params = new URLSearchParams(location.search);
 const SKIN = params.get("skin") || "black";
-const URL_ = params.get("matron") || "ws://127.0.0.1:5558";
+const MATRON_PORT = 5558;
+/** matron's address; matronURL() sets it, from what the face server says (?matron= wins) */
+let URL_ = params.get("matron") || `ws://127.0.0.1:${MATRON_PORT}`;
 // level 1's glow, to match the device by eye (light.ts GLOW until photos calibrate it)
 const glowParam = parseFloat(params.get("glow") ?? "");
 const GLOW_ = Number.isFinite(glowParam) ? glowParam : undefined;
@@ -49,6 +53,61 @@ const linkText = statusLine(
 );
 const device = document.getElementById("device") as HTMLElement;
 
+// ---- face size: the whole panel, or the shields one ----------------------
+// A skin can offer a shields face beside its full one (the black skin does):
+// the norns shield, which is square, has no controls beside the screen and a
+// much bigger one - which also leaves more of the window for the grid. Skins
+// without a shields block just stay full (?face=shields|full, or the bar's
+// norns menu; remembered here per browser, so an iPad can go shields alone).
+
+export type FaceSize = "full" | "shields";
+const FACE_SIZES: readonly FaceSize[] = ["full", "shields"];
+const FACE_SIZE_KEY = "ga-face-size";
+
+let faceSize: FaceSize = loadFaceSize();
+
+function isFaceSize(v: string | null): v is FaceSize {
+  return FACE_SIZES.includes(v as FaceSize);
+}
+
+function loadFaceSize(): FaceSize {
+  const asked = params.get("face"); // ?face= wins, for testing and links
+  if (isFaceSize(asked)) return asked;
+  try {
+    const saved = localStorage.getItem(FACE_SIZE_KEY);
+    if (isFaceSize(saved)) return saved;
+  } catch {
+    /* private window */
+  }
+  return "full";
+}
+
+const sizeListeners = new Set<(s: FaceSize) => void>();
+
+/** calls back with the face size (and the one now); returns an unsubscribe */
+export function onFaceSize(l: (s: FaceSize) => void): () => void {
+  sizeListeners.add(l);
+  l(faceSize);
+  return () => sizeListeners.delete(l);
+}
+
+/** switches the face to another size, redrawing it in place (the link, the
+ * keys held and the frame all carry on; only the art and its layers change) */
+export function setFaceSize(s: FaceSize): void {
+  if (s === faceSize) return;
+  faceSize = s;
+  try {
+    localStorage.setItem(FACE_SIZE_KEY, s);
+  } catch {
+    /* private window */
+  }
+  build().catch((err) => {
+    console.error(err);
+    setStatus(`Can't load skin "${SKIN}"`, "error", `Can't load skin "${SKIN}": ${err}`);
+  });
+  for (const l of sizeListeners) l(faceSize);
+}
+
 let ws: WebSocket | null = null;
 /** keys that were down when the link dropped */
 const stuck = new Set<number>();
@@ -56,6 +115,16 @@ let frames = 0;
 
 function send(msg: string) {
   if (ws && ws.readyState === WebSocket.OPEN) ws.send(msg);
+}
+
+/** send a line to matron on this link, from the page's other devices (the
+ * 16n's faders); false while the link is down */
+export function sendFace(msg: string): boolean {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(msg);
+    return true;
+  }
+  return false;
 }
 
 // ---- keys: held from any source (pointer, keyboard, latch) ----------------
@@ -99,25 +168,40 @@ function turn(n: number, d: number) {
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
-/** skin.json: where the screen and controls are, in the SVG's own coordinates */
-interface Skin {
+/** one face of a skin: where the screen and controls are, in the SVG's own coordinates */
+interface SkinSpec {
   art: string;
   viewBox: [number, number, number, number];
   screen: { x: number; y: number; w: number; h: number };
   /** the glass round the screen, for the screenshot's margin (optional: no margin without it) */
   glass?: { x: number; y: number; w: number; h: number };
   pixel?: string;
+  controls: Record<string, { cx: number; cy: number; r: number }>;
+  /** the width this face is drawn at, in px (devices.ts scales from it). Skins
+   * give it for the shields face, so its knobs and keys come out a size that
+   * sits right for its own board; the full face keeps its 760. */
+  w?: number;
+}
+
+/** skin.json: the full face, and (optional) the shields one beside it */
+interface Skin extends SkinSpec {
   /** a description of the skin, for whoever reads skin.json (not shown on the page) */
   note?: string;
-  controls: Record<string, { cx: number; cy: number; r: number }>;
+  /** the shields face: the same colours and controls on the shield's square
+   * board, a bigger screen in the middle and the controls along its edges.
+   * Without it the skin has one face only (?face=shields stays full). */
+  shields?: SkinSpec;
 }
 
 interface Face {
-  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
   tint: number[];
   /** the screen's light on the panel round the glass, from each drawn frame (face-lights.ts) */
   spill: (rgba: Uint8ClampedArray) => void;
 }
+
+/** the face as built now (null until the skin has loaded, or if it failed) */
+let current: Face | null = null;
 
 let screen: HTMLCanvasElement | null = null;
 /** the 128 x 64 screen canvas, once the skin has loaded (the control bar's screenshot) */
@@ -137,12 +221,24 @@ export function screenGlass(): GlassMargin {
   return glass;
 }
 
-async function loadSkin(): Promise<Face> {
+/** builds the face for the size picked now: fetches the skin, then clears
+ * #device and rebuilds the art, the screen canvas and the controls in it */
+async function build(): Promise<void> {
   const base = `skins/${SKIN}/`;
   const skin: Skin = await (await fetch(base + "skin.json")).json();
-  const art = await (await fetch(base + skin.art)).text();
-  const [vx, vy, vw, vh] = skin.viewBox;
+  const spec = faceSize === "shields" && skin.shields ? skin.shields : skin;
+  const art = await (await fetch(base + spec.art)).text();
+  const [vx, vy, vw, vh] = spec.viewBox;
+
+  // a key held while the size changes would stay down in matron: let it up first
+  releaseAll();
+  for (const n of [1, 2, 3]) {
+    delete keyEls[n];
+    delete markerEls[n];
+  }
+  device.replaceChildren();
   device.style.aspectRatio = `${vw} / ${vh}`;
+  device.dataset.w = String(spec.w ?? 760); // devices.ts places and scales it
 
   const artBox = document.createElement("div");
   artBox.className = "layer";
@@ -153,9 +249,9 @@ async function loadSkin(): Promise<Face> {
   device.appendChild(artBox);
 
   // the screen's light round the glass: a layer between the art and the screen canvas
-  const s = skin.screen;
-  if (skin.glass) {
-    const g = skin.glass;
+  const s = spec.screen;
+  if (spec.glass) {
+    const g = spec.glass;
     const unit = s.w / W; // skin units per screen pixel
     glass = {
       x: (s.x - g.x + (g.x + g.w - (s.x + s.w))) / 2 / unit,
@@ -163,10 +259,10 @@ async function loadSkin(): Promise<Face> {
     };
   }
   const spillLayer = document.createElementNS(SVGNS, "svg") as SVGSVGElement;
-  spillLayer.setAttribute("viewBox", skin.viewBox.join(" "));
+  spillLayer.setAttribute("viewBox", spec.viewBox.join(" "));
   spillLayer.setAttribute("class", "layer lights");
   spillLayer.setAttribute("aria-hidden", "true");
-  const spill = screenSpill(spillLayer, s, skin.pixel || "#ffffff");
+  const spill = screenSpill(spillLayer, s, spec.pixel || "#ffffff");
   device.appendChild(spillLayer);
 
   // the screen: a 128 x 64 canvas scaled up without smoothing
@@ -188,9 +284,9 @@ async function loadSkin(): Promise<Face> {
 
   // the controls: a transparent overlay in the art's own coordinates
   const over = document.createElementNS(SVGNS, "svg");
-  over.setAttribute("viewBox", skin.viewBox.join(" "));
+  over.setAttribute("viewBox", spec.viewBox.join(" "));
   over.setAttribute("class", "layer controls");
-  for (const [id, c] of Object.entries(skin.controls)) {
+  for (const [id, c] of Object.entries(spec.controls)) {
     const n = Number(id.slice(1));
     const g = document.createElementNS(SVGNS, "g");
     g.setAttribute("transform", `translate(${c.cx} ${c.cy})`);
@@ -220,6 +316,7 @@ async function loadSkin(): Promise<Face> {
       spin.appendChild(marker);
       g.appendChild(spin);
       markerEls[n] = spin;
+      if (angle[n]) spin.setAttribute("transform", `rotate(${angle[n]})`);
       wireEncoder(g, n);
     }
     over.appendChild(g);
@@ -227,7 +324,14 @@ async function loadSkin(): Promise<Face> {
   device.appendChild(over);
   if (params.has("hits")) device.classList.add("show-hits");
 
-  return { canvas, tint: hexToLinear(skin.pixel || "#ffffff"), spill };
+  current = {
+    ctx: canvas.getContext("2d") as CanvasRenderingContext2D,
+    tint: hexToLinear(spec.pixel || "#ffffff"),
+    spill,
+  };
+  // the link may already be up (a size change, or a late skin): ask for the
+  // frame now, so the new canvas doesn't sit blank until the next redraw
+  if (ws && ws.readyState === WebSocket.OPEN) send("h");
 }
 
 function wireKey(el: SVGElement, n: number) {
@@ -362,22 +466,59 @@ onEnding((why) => {
   if (!(ws && ws.readyState === WebSocket.OPEN)) showDown();
 });
 
+/** what the face server said about this run (/api/info), asked once */
+interface FaceInfo {
+  grid?: boolean;
+  lan?: string | null;
+  lanurl?: string | null;
+}
+let infoReq: Promise<FaceInfo | null> | null = null;
+/** /api/info, or null when something else serves the page (a plain static server has none) */
+function faceInfo(): Promise<FaceInfo | null> {
+  infoReq ??= fetch("/api/info", { headers: { "X-Grey-Area": "1" }, cache: "no-store" })
+    .then((r) => (r.ok ? (r.json() as Promise<FaceInfo>) : null))
+    .catch(() => null);
+  return infoReq;
+}
+
+/** The address to reach matron on. On this Mac it listens on 127.0.0.1 (face_link.c); with the
+ * face served to this network too (the bar's iPad / LAN setting, which run-norns-mac.sh passes
+ * to matron as GA_FACE_URL) it listens on every address, and this page must use the address the
+ * bar shows rather than its own: on an iPad 127.0.0.1 is the iPad itself, which is what left the
+ * screen black and the line saying Reconnecting while the grid, which goes through the face
+ * server, kept working. */
+async function matronURL(): Promise<string> {
+  const given = params.get("matron");
+  if (given) return given;
+  const info = await faceInfo();
+  const onThisMac = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(location.hostname);
+  if (info?.lan === "on" && !onThisMac) {
+    // the address the bar shows, when the server names one: an IPv4 address, where a .local
+    // name also answers with IPv6 addresses that matron doesn't listen on
+    let host = location.hostname;
+    try {
+      if (info.lanurl) host = new URL(info.lanurl).hostname;
+    } catch {
+      // not a URL: the name the page was opened by, then
+    }
+    return `ws://${host}:${MATRON_PORT}`;
+  }
+  return `ws://127.0.0.1:${MATRON_PORT}`;
+}
+
 /** the server says why it is going on the grid's and arc's streams; with no virtual grid or
  * arc neither is open, so listen on a stream of its own (run-ending.ts). Served by any other
  * static server /api/info doesn't answer, and the line says Reconnecting as before. */
 async function watchRun() {
-  try {
-    const r = await fetch("/api/info", { headers: { "X-Grey-Area": "1" }, cache: "no-store" });
-    if (!r.ok || (await r.json()).grid) return;
-  } catch {
-    return;
-  }
+  const info = await faceInfo();
+  if (!info || info.grid) return;
   listenForEnding(new EventSource("/api/run/events"));
 }
 
-function connect(face: Face) {
-  const ctx = face.canvas.getContext("2d") as CanvasRenderingContext2D;
-  const img = ctx.createImageData(W, H);
+/** the link to matron. It outlives skin rebuilds (a size change rebuilds the
+ * face but keeps this socket), and renders into whatever face is built now. */
+function connect() {
+  const img = new ImageData(W, H);
   if (!retrying) setStatus("Connecting", "wait");
   // matron's socket is a nanomsg bus, which only answers this subprotocol
   ws = new WebSocket(URL_, "bus.sp.nanomsg.org");
@@ -395,10 +536,10 @@ function connect(face: Face) {
   ws.onmessage = (ev) => {
     if (!(ev.data instanceof ArrayBuffer)) return;
     const f = parseFrame(ev.data);
-    if (!f) return;
-    render(f, face.tint, img.data, GLOW_);
-    ctx.putImageData(img, 0, 0);
-    face.spill(img.data);
+    if (!f || !current) return;
+    render(f, current.tint, img.data, GLOW_);
+    current.ctx.putImageData(img, 0, 0);
+    current.spill(img.data);
     frames++;
   };
   ws.onclose = () => {
@@ -411,13 +552,16 @@ function connect(face: Face) {
     }
     retrying = true;
     showDown();
-    setTimeout(() => connect(face), 1000);
+    setTimeout(() => connect(), 1000);
   };
 }
 
 watchRun();
-loadSkin()
-  .then((face) => connect(face))
+build()
+  .then(async () => {
+    URL_ = await matronURL(); // before connect, so the hover text names the one in use
+    connect();
+  })
   .catch((err) => {
     console.error(err);
     // the line stays short; the hover text (and the console) has the details, not matron's address

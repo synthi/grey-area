@@ -109,6 +109,11 @@ int main(int argc, char **argv) {
 
     dev_list_init();
     dev_list_add(DEV_TYPE_MIDI_VIRTUAL, NULL, "virtual", NULL);
+#if defined(NORNS_PORTABLE)
+    // grey-area: the web page's 16n faderbank, a real MIDI device to scripts
+    // (device_midi_portable.c answers its config request; face_link.c feeds it)
+    dev_list_add(DEV_TYPE_MIDI_VIRTUAL, NULL, "16n", NULL);
+#endif
 
     fprintf(stderr, "init dev_monitor...\n");
     dev_monitor_init();

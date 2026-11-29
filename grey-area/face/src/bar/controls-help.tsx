@@ -102,11 +102,13 @@ export function ControlsHelp({
   show,
   grid,
   arc,
+  sixteen,
   push,
 }: {
   show: boolean;
   grid: boolean;
   arc: boolean;
+  sixteen: boolean;
   push: string;
 }) {
   const keys = Object.entries(KEYMAP)
@@ -131,6 +133,14 @@ export function ControlsHelp({
   };
   const byDevice: Record<string, Section> = {
     norns,
+    sixteen: {
+      id: "sixteen",
+      title: "16n",
+      rows: [
+        ["Click or drag", "Set a fader"],
+        ["Scroll", "Nudge a fader"],
+      ],
+    },
     grid: {
       id: "grid",
       title: "Grid",
@@ -154,7 +164,7 @@ export function ControlsHelp({
       ],
     },
   };
-  const on: Record<string, boolean> = { norns: true, grid, arc };
+  const on: Record<string, boolean> = { norns: true, sixteen, grid, arc };
   const { order } = useDevices();
   const sections = show ? order.filter((id) => on[id]).map((id) => byDevice[id]) : [];
 

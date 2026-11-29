@@ -308,11 +308,17 @@ report() {
   else
     ui_fail "matron" "not running (matron.log)"; st=1
   fi
-  FACE_URL=""
+  FACE_URL="" FACE_LAN=""
   fpid=$(our_pid "face-server.py [0-9]* $N/grey-area/face")
   if [ -n "$fpid" ]; then
     FACE_URL="http://127.0.0.1:$(ps -ww -o args= -p "$fpid" | sed -n 's/.*face-server\.py \([0-9]*\) .*/\1/p')"
     ui_ok "face" "$FACE_URL"
+    # served to this network too (settings/lan, the bar's iPad/LAN menu)? The address it listens
+    # on says: 0.0.0.0 shows in lsof as *
+    if lsof -nP -a -p "$fpid" -iTCP -sTCP:LISTEN 2>/dev/null | grep -q 'TCP \*:'; then
+      LAN_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null)
+      if [ -n "$LAN_IP" ]; then FACE_LAN="http://$LAN_IP:${FACE_URL##*:}"; fi
+    fi
   elif [ "${GA_FACE_PORT:-5557}" = none ]; then
     ui_skip "face" "off (GA_FACE_PORT=none)"
   else
@@ -333,6 +339,7 @@ report() {
   echo
   [ "$st" = 0 ] || ui_note "Logs: $L   (follow them all: grey-area/run logs)"
   [ -z "$FACE_URL" ] || ui_note "Open $FACE_URL"
+  [ -z "$FACE_LAN" ] || ui_note "On an iPad or another Mac: $FACE_LAN"
   ui_note "Your files: $U"
   return $st
 }
@@ -608,6 +615,25 @@ rm -f "$WE/pids"
 if [ -z "${GA_MIC:-}" ] && [ -f "$WE/settings/mic" ]; then GA_MIC=$(cat "$WE/settings/mic"); fi
 case "${GA_MIC:-off}" in on) GA_MIC=on ;; *) GA_MIC=off ;; esac
 export GA_MIC
+# the face served to this network too, so an iPad or another Mac can open it (face-server.py,
+# /api/lan, the bar's iPad/LAN setting in <work dir>/settings/lan): 0.0.0.0 rather than
+# 127.0.0.1. Off unless that file says on, since anything on the network can then press the grid
+# and arc, drop sound files and restart or stop Grey Area. GA_FACE_HOST on the command line wins.
+if [ -z "${GA_FACE_HOST:-}" ] && [ -f "$WE/settings/lan" ] && [ "$(cat "$WE/settings/lan")" = on ]; then
+  GA_FACE_HOST=0.0.0.0
+fi
+export GA_FACE_HOST
+# matron's link to the window (face_link.c, ws://127.0.0.1:5558) follows the page: the page
+# talks to matron directly, so an iPad opening the face at http://<this Mac>:5557 needs it on the
+# network too, and the page then uses the name it was opened by (face.ts). Not exported empty:
+# matron reads an empty GA_FACE_URL as an address it can't bind and has no link at all.
+if [ -z "${GA_FACE_URL:-}" ]; then
+  case "${GA_FACE_HOST:-}" in
+    ""|127.0.0.1|localhost) ;;
+    *) GA_FACE_URL=ws://0.0.0.0:5558 ;;
+  esac
+fi
+if [ -n "${GA_FACE_URL:-}" ]; then export GA_FACE_URL; fi
 rm -f "$WE/stopping" "$WE/audio-status.json"
 case "${GA_AUDIO:-mac}" in
   dummy) jackd -d dummy -r 48000 -p 128 > "$WE/logs/jack.log" 2>&1 & ;;
