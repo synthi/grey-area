@@ -5,8 +5,8 @@
 // scripts pick it up as if the hardware were plugged in. This page only draws the panel and
 // moves its faders, over the face's own link to matron (face.ts):
 //   "f <n> <v>"  fader n (1-16) at value v (0-127)
-// The panel is drawn to the hardware's own size (the 16n's DXF: 254 x 125.73 mm, sixteen
-// 4 x 66 mm slots), but its faders are placed under the grid's own sixteen columns whenever a
+// The panel is drawn to the hardware's own size (the 16n's DXF: 254 x 125.73 mm, sixteen 4 mm
+// slots), but its faders are placed under the grid's own sixteen columns whenever a
 // sixteen-column grid is drawn (columns() measures them: the two blocks' insets - 2.4% and a
 // 1.5 px border - don't scale alike, so the arithmetic wouldn't hold at every width). With no
 // such grid, the hardware's own spread, 15.24 mm apart and centred on the panel.
@@ -26,16 +26,21 @@ const WIDE = 760; // px at most, as wide as the grid 128 and the arc 4
 const PANEL_W = 254;
 const PANEL_H = 125.73;
 const SLOT_W = 4; // each fader's slot
-const SLOT_H = 66;
 const PITCH = 15.24; // slot centre to slot centre, as the hardware has them
 const X0 = 12.7; // the first slot's centre: the hardware's spread, centred on the panel
+const SLOT_MARGIN = 12; // panel left above and below the slots
 const CAP_RX = 4.8; // the cap, a rubber boot seen from above: 9.6 x 12 mm
 const CAP_RY = 6;
 const CAP_GAP = 1; // the cap's end stops, kept inside the slot's ends
-const SLOT_TOP = PANEL_H - 90.66; // the slot's top edge, 35.07 down
-const SLOT_BOTTOM = SLOT_TOP + SLOT_H; // 101.07
-const TRAVEL = SLOT_H - CAP_RY * 2 - CAP_GAP * 2; // 50.6: half way is the slot's centre
-const CAP_BOTTOM = SLOT_BOTTOM - CAP_RY - CAP_GAP; // the cap centre at value 0, 93.37 down
+// the hardware's slot is 66 mm long, 35 mm down a 125.73 mm panel, its plate keeping room for
+// labels; the page's panel is bare, so its slots take the height between two 12 mm margins,
+// centred: 101.73 mm, 81% of the panel, which gives the caps 87.73 mm to travel instead of the
+// hardware's 50.6
+const SLOT_H = PANEL_H - SLOT_MARGIN * 2; // 101.73
+const SLOT_TOP = SLOT_MARGIN;
+const SLOT_BOTTOM = SLOT_TOP + SLOT_H; // 113.73
+const TRAVEL = SLOT_H - CAP_RY * 2 - CAP_GAP * 2; // 87.73: half way is the slot's centre
+const CAP_BOTTOM = SLOT_BOTTOM - CAP_RY - CAP_GAP; // the cap centre at value 0
 const PX_PER_STEP = 20; // wheel or trackpad scroll per fader step
 
 const wrap = document.getElementById("sixteen-wrap") as HTMLElement;

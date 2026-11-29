@@ -484,6 +484,14 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   and stays over half size; that is what a nearly-square face buys, and why the fill never
   touches the full face (it would only shrink the screen - the split already uses the whole
   width). (shields face PR)
+- **A virtual panel is not a plate: the room the hardware leaves for print is the page's.** The
+  16n's slots are 66 mm of a 125.73 mm panel, 35 mm down from its top - room its own plate spends
+  on the fader numbers and the logo. The page draws the panel at the hardware's size but none of
+  the print, so a first pass that kept the plate's geometry left the faders short and low (35 mm
+  of air over them, 24.7 under), which reads as a mistake rather than as fidelity. They now run
+  between two 12 mm margins, centred, 101.73 mm - 81% of the panel - and the caps' travel goes
+  from 50.6 to 87.73 mm; keeping the caps at 9.6 x 12 mm is what makes them read as caps riding
+  a rail instead of filling a stub.
 - **Two blocks given the same 2.4% inset still don't line up by arithmetic.** The 16n's panel
   and the grid use the same CSS rule (`margin: 2.4cqw` against `padding: 2.4cqw`, plus a 1.5 px
   border), but the percentages are of different boxes and the border doesn't scale, so the
