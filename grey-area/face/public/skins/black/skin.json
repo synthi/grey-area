@@ -1,11 +1,13 @@
 {
   "name": "black",
-  "note": "black norns (2022 on), drawn to its published size; positions from a photo, within about 0.5 mm. The shields face is the same colours and controls on the norns shield's own board (85.09 x 80.01 mm, from its Eagle files): the screen in the middle, K1 and E1 at the back right, K2 K3 E2 E3 along the front (?face=shields, or the bar's norns menu). Both faces carry an optional fourth encoder, for scripts written for a Fates (?fates=1, or the bar's norns menu): no art draws it, so each face says where it goes and what the art's own knobs are made of, and the page paints it (face.ts).",
-  "art": "norns-black.svg",
+  "note": "black norns (2022 on), drawn to its published size; positions from a photo, within about 0.5 mm. This face's parts are numbers (norns-art.ts draws them); the shields face brings its own SVG. The shields face is the same colours and controls on the norns shield's own board (85.09 x 80.01 mm, from its Eagle files): the screen in the middle, K1 and E1 at the back right, K2 K3 E2 E3 along the front (?face=shields, or the bar's norns menu). Both faces can carry a fourth encoder, for scripts written for a Fates (?fates=1, or the bar's norns menu), at fates below: a drawn face paints it with the others, an art face from its enc numbers.",
   "viewBox": [0, 0, 1575, 1030],
+  "body": { "x": 1, "y": 15, "w": 1573, "h": 1014, "r": 16, "edge": 3.10855 },
+  "jacks": { "x": [110, 284, 458, 632, 808], "y": 0, "w": 81, "h": 26, "r": 6 },
+  "glass": { "x": 125, "y": 586, "w": 687, "h": 355, "r": 6, "edge": 4.14474 },
   "screen": { "x": 149, "y": 604, "w": 640, "h": 320 },
-  "glass": { "x": 125, "y": 586, "w": 687, "h": 355 },
-  "pixel": "#ffffff",
+  "key": { "well": 48, "rim": 2.90132, "cap": 38.526, "bevel": 6.2171 },
+  "enc": { "well": 76, "rim": 2.90132, "cap": 64.5, "bevel": 6.2171 },
   "controls": {
     "k1": { "cx": 176, "cy": 417, "r": 48 },
     "e1": { "cx": 356, "cy": 417, "r": 72 },
@@ -15,18 +17,14 @@
     "k3": { "cx": 1232, "cy": 891, "r": 48 }
   },
   "fates": {
-    "e4": { "cx": 1363, "cy": 417, "r": 72 },
-    "body": {
-      "gap": 76, "rim": 64.5, "gapStroke": 2.90132, "rimStroke": 6.2171,
-      "gapFill": "#050505", "rimFill": "#1B1B1D", "edge": "#222225"
-    }
+    "e4": { "cx": 1363, "cy": 417, "r": 72 }
   },
   "shields": {
     "art": "norns-black-shields.svg",
     "viewBox": [0, 0, 851, 801],
     "screen": { "x": 105.5, "y": 240.5, "w": 640, "h": 320 },
-    "glass": { "x": 85.5, "y": 223, "w": 680, "h": 355 },
-    "pixel": "#ffffff",
+    "glass": { "x": 85.5, "y": 223, "w": 680, "h": 355, "r": 6 },
+    "enc": { "well": 55, "rim": 2.9, "cap": 40, "bevel": 6.2 },
     "w": 564,
     "controls": {
       "k1": { "cx": 571.5, "cy": 88.9, "r": 35 },
@@ -37,11 +35,7 @@
       "e3": { "cx": 723.9, "cy": 711.2, "r": 55 }
     },
     "fates": {
-      "e4": { "cx": 419.1, "cy": 88.9, "r": 55 },
-      "body": {
-        "gap": 55, "rim": 40, "gapStroke": 2.9, "rimStroke": 6.2,
-        "gapFill": "#050505", "rimFill": "#1B1B1D", "edge": "#222225"
-      }
+      "e4": { "cx": 419.1, "cy": 88.9, "r": 55 }
     }
   }
 }

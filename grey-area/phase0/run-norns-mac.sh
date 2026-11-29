@@ -273,7 +273,8 @@ running_here() {
 
 # report: one line per part of a running Grey Area (JACK, crone, SuperCollider, matron, the face
 # page, maiden), ✓ running or ✗ not, then where to open it. start prints it once the boot is
-# done, status prints it any time. Returns 1 when a part that should run isn't.
+# done (report card: on a terminal, where to go next in a card when all is well), status prints
+# it any time. Returns 1 when a part that should run isn't.
 our_pid() { pgrep -f "$1" 2>/dev/null | head -1; }
 report() {
   st=0
@@ -308,7 +309,7 @@ report() {
   else
     ui_fail "matron" "not running (matron.log)"; st=1
   fi
-  FACE_URL="" FACE_LAN=""
+  FACE_URL="" FACE_LAN="" MAIDEN_URL=""
   fpid=$(our_pid "face-server.py [0-9]* $N/grey-area/face")
   if [ -n "$fpid" ]; then
     FACE_URL="http://127.0.0.1:$(ps -ww -o args= -p "$fpid" | sed -n 's/.*face-server\.py \([0-9]*\) .*/\1/p')"
@@ -328,7 +329,8 @@ report() {
   mpid=$(our_pid "$P/maiden/maiden server")
   if [ -n "$mpid" ]; then
     mport=$(lsof -nP -a -p "$mpid" -iTCP -sTCP:LISTEN 2>/dev/null | sed -n 's/.*:\([0-9]*\) (LISTEN).*/\1/p' | head -1)
-    ui_ok "maiden" "http://127.0.0.1:${mport:-${GA_MAIDEN_PORT:-5559}}"
+    MAIDEN_URL="http://127.0.0.1:${mport:-${GA_MAIDEN_PORT:-5559}}"
+    ui_ok "maiden" "$MAIDEN_URL"
   elif [ "${GA_MAIDEN_PORT:-5559}" = none ]; then
     ui_skip "maiden" "off (GA_MAIDEN_PORT=none)"
   elif [ ! -x "$P/maiden/maiden" ]; then
@@ -337,6 +339,16 @@ report() {
     ui_fail "maiden" "not running (maiden.log)"; st=1
   fi
   echo
+  if [ "${1:-}" = card ] && [ "$st" = 0 ] && [ "$UI_TTY" = 1 ]; then
+    rows=()
+    [ -z "$FACE_URL" ] || rows+=("Face    $(ui_link "$FACE_URL")")
+    [ -z "$FACE_LAN" ] || rows+=("iPad    $(ui_link "$FACE_LAN")")
+    [ -z "$MAIDEN_URL" ] || rows+=("Maiden  $(ui_link "$MAIDEN_URL")")
+    rows+=("Files   $(ui_link "file://$U" "$(printf '%s' "$U" | sed "s|^$HOME/|~/|")")")
+    ui_card ok "$(ui_bold "Grey Area is running")" "" "${rows[@]}" "" \
+      "$(ui_dim "Stop: grey-area/run stop   Logs: grey-area/run logs")"
+    return 0
+  fi
   [ "$st" = 0 ] || ui_note "Logs: $L   (follow them all: grey-area/run logs)"
   [ -z "$FACE_URL" ] || ui_note "Open $FACE_URL"
   [ -z "$FACE_LAN" ] || ui_note "On an iPad or another Mac: $FACE_LAN"
@@ -347,8 +359,12 @@ report() {
 # know about each other (the lock and pids file are per work dir), and a second matron or crone
 # can't open its OSC port and dies ("liblo error 9904 cannot find free port"). So start checks
 # first and names what holds them. TCP: the matron and SuperCollider REPLs, the face page and
-# its link, maiden; UDP: matron's OSC, crone and the remote port. Holders with this work dir on
-# their command line are this copy, which start stops itself.
+# its link, maiden; UDP: matron's OSC, crone and the remote port, and sclang's and scsynth's
+# (57120, 57110). Holders with this work dir on their command line are this copy, which start
+# stops itself; so are our sclang (from our_pids) and the scsynth it booted (its child), which
+# don't have it on theirs. sclang never fails on a taken port: SuperCollider.app's own sclang on
+# 57120 moves ours to 57121, but matron sends to sclang on 57120 (its -e default, which start
+# doesn't change), so the boot timed out 40 s later with SUPERCOLLIDER FAIL and no reason given.
 port_holders() {
   command -v lsof > /dev/null 2>&1 || return 0
   tcp="" udp=""
@@ -356,11 +372,23 @@ port_holders() {
     case "$p" in none) ;; *) tcp="$tcp -iTCP:$p" ;; esac
   done
   for p in 8888 9999 10111; do udp="$udp -iUDP:$p"; done
+  ours=""
+  if [ "$SCLANG" != none ] && [ -x "$SCLANG" ]; then
+    udp="$udp -iUDP:57120 -iUDP:57110"
+    ours=" $(our_pids | tr '\n' ' ') "
+  fi
   # (two calls: lsof's -sTCP:LISTEN leaves UDP sockets out of the same call)
   # shellcheck disable=SC2086
   { lsof -nP -sTCP:LISTEN $tcp 2>/dev/null; lsof -nP $udp 2>/dev/null; } |
     awk '$1 != "COMMAND" { split($9, a, ":"); print a[length(a)], $2 }' | sort -un -k1,1 |
     while read -r port pid; do
+      # our sclang, and the scsynth it booted (only for their ports: our_pids' prefix matches
+      # would hide another copy's maiden too). By parent, not path: with GA_SCLANG outside the
+      # prefix, our scsynth isn't where our_pids looks.
+      case "$port" in 57120|57110)
+        ppid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+        case "$ours" in *" $pid "*|*" ${ppid:-x} "*) continue ;; esac ;;
+      esac
       # this work dir's own processes all have it on their command line
       case "$(ps -ww -o args= -p "$pid" 2>/dev/null)" in *"$WE/"*|*"$REAL_WE/"*) ;; *) echo "$port $pid" ;; esac
     done
@@ -373,7 +401,18 @@ ports_in_use() {
   printf '%s\n' "$held" | while read -r port pid; do
     ui_note "port $port: pid $pid, $(ps -ww -o args= -p "$pid" 2>/dev/null | cut -c1-110)"
   done
-  ui_note "Stop that first (a Grey Area with another work dir: run-norns-mac.sh <its work dir> stop)."
+  # the SuperCollider app's own sclang or scsynth gets its own hint (another copy's, from the
+  # deps prefix, gets the usual one); anything else, the usual one
+  app=0 other=0
+  for pid in $(printf '%s\n' "$held" | awk '{ print $2 }'); do
+    case "$(ps -ww -o args= -p "$pid" 2>/dev/null)" in
+      "$P/"*) other=1 ;;
+      *SuperCollider.app/*) app=1 ;;
+      *) other=1 ;;
+    esac
+  done
+  [ "$app" = 0 ] || ui_note "That's the SuperCollider app: quit it first."
+  [ "$other" = 0 ] || ui_note "Stop that first (a Grey Area with another work dir: run-norns-mac.sh <its work dir> stop)."
   return 1
 }
 # start waits for matron to say how its startup went (SuperCollider answered, or the timeout),
@@ -482,6 +521,10 @@ if [ "$CMD" = midi ]; then
   exit "$R"
 fi
 take_lock
+# the banner, on a terminal (setup's "Start now?" has just shown its own card)
+case "$CMD" in
+  start|restart) [ "$UI_TTY" = 0 ] || [ -n "${GA_NO_BANNER:-}" ] || ui_banner "norns on your Mac" ;;
+esac
 # before stopping a running copy, so a page that can't be built leaves it running
 case "$CMD" in start|restart|restart-nosave) build_face ;; esac
 
@@ -571,6 +614,10 @@ cp -R "$N/grey-area/scripts/hello" "$U/code/grey-area-hello"
 # frames and sends keys through matron's face link instead, and screenshots read matron's own
 # Cairo surface.
 printf -- "-- Grey Area boot (run-norns-mac.sh): no screen or input io, see grey-area/face\n" > "$WE/matronrc.lua"
+# norns.version.update, which scripts check with norns.version.required, is read from ~/version.txt.
+# The device gets that file from each update; grey-area/version.txt holds this tree's release
+# number, without which every script that sets a minimum refuses to start
+cp "$N/grey-area/version.txt" "$WE/version.txt"
 # for mac/bin/sudo, whose SLEEP and RESTART call this script back once HOME is the work dir
 export GA_RUN="$N/grey-area/phase0/run-norns-mac.sh" GA_WE="$WE" GA_USER_DIR="$U" GA_PREFIX="$P" NORNS_BUILD="$B"
 export HOME="$WE" FONTCONFIG_FILE="$P/etc/fonts/fonts.conf"
@@ -821,5 +868,5 @@ fi
 ui_run "Starting Grey Area" /dev/null boot_wait
 echo
 # 1 when a part didn't come up, for scripts that start it
-report
+report card
 exit $?

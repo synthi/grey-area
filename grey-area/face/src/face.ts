@@ -9,24 +9,26 @@
 // matron posts the keys and encoders as the same events the device's own
 // controls make, and the faders as MIDI into its virtual 16n device.
 //
-// The art is a skin: an SVG plus skin.json saying where the screen and the
-// six controls are, in the SVG's own coordinates. Swap skins with ?skin=name
-// (a folder in skins/), and a skin's shields face with ?face=shields|full.
-// Nothing here knows what the art looks like.
+// The norns is a skin: skin.json gives the size of every part (the body, the
+// jacks, the glass, the keys and knobs) and where the screen and the six
+// controls are, and norns-art.ts draws it from those numbers in the theme's
+// colours. A skin can bring its own SVG instead (`art`). Swap skins with
+// ?skin=name (a folder in skins/), and a skin's shields face with ?face=shields|full.
 //
 // A skin may also give a fourth encoder (its fates block): norns has three knobs,
 // the Fates has four, and scripts written for it turn enc(4). It is off unless the
 // bar's norns menu turns it on (?fates=1|0, remembered as ga-fates), since nothing
-// on a Mac has a knob there; no art draws it, so the page paints it from the same
-// numbers as the art's own knobs (the fates block's body) and sends "e 4 d" like
-// the rest. matron keeps four slots (lua/core/encoders.lua, as the Fates fork does)
-// and face_link.c takes "e 4 ...".
+// on a Mac has a knob there; no art has one, so it is drawn from the face's own
+// numbers (fates.e4 for where it sits, enc for the knob, as the other knobs are)
+// and sends "e 4 d" like the rest. matron keeps four slots (lua/core/encoders.lua,
+// as the Fates fork does) and face_link.c takes "e 4 ...".
 
 import { forPageUI } from "./keys";
 import { W, H, parseFrame, render, hexToLinear } from "./light";
 import { statusLine } from "./live-text";
 import { keyLight, knobLight, knobTurned, resetKnobs, screenSpill } from "./face-lights";
 import { listenForEnding, onEnding, type Ending } from "./run-ending";
+import { controlShapes, drawNorns, drawShapes, type NornsArtSpec, type RectSpec } from "./norns-art";
 
 const params = new URLSearchParams(location.search);
 const SKIN = params.get("skin") || "black";
@@ -40,7 +42,7 @@ const PX_PER_DETENT_WHEEL = 40; // wheel or trackpad scroll per encoder step
 const PX_PER_DETENT_DRAG = 12; // pointer drag per encoder step
 const DEG_PER_DETENT = 15; // only for the marker on the knob
 // the turn mark, in the skin's own units (the black art is 1 unit per Figma px):
-// a rounded line, 3 wide by 12 tall, white at 10%
+// a rounded line, 5 wide by 15 tall, in the LED colour (--norns-light)
 const MARKER_W = 5;
 const MARKER_H = 15;
 
@@ -228,37 +230,23 @@ function turn(n: number, d: number) {
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
-/** the knob the art doesn't draw, in the skin's own units: the dark gap in the panel round it
- * and the bevelled rim inside, as the art draws its own knobs (each circle and its stroke) */
-interface KnobBody {
-  /** the gap's radius */
-  gap: number;
-  /** the rim's radius */
-  rim: number;
-  gapStroke: number;
-  rimStroke: number;
-  gapFill?: string;
-  rimFill?: string;
-  /** the stroke colour of both */
-  edge?: string;
-}
-
-/** the fourth encoder (the Fates' extra knob): where it sits, and the knob to draw there.
- * Only drawn while the option is on (the bar's norns menu, ?fates=1). */
+/** the fourth encoder (the Fates' extra knob): where it sits. Only there while the option
+ * is on (the bar's norns menu, ?fates=1); the knob itself is drawn from the face's `enc`. */
 interface FatesSpec {
   e4: { cx: number; cy: number; r: number };
-  /** without it the face still takes the knob, but the art must draw it */
-  body?: KnobBody;
 }
 
-/** one face of a skin: where the screen and controls are, in the SVG's own coordinates */
-interface SkinSpec {
-  art: string;
+/** one face of a skin: its parts, the screen and the controls, all in its own units (the
+ * viewBox). The parts (NornsArtSpec) are drawn by norns-art.ts, unless `art` names an SVG to
+ * show instead, drawn in the same units. */
+interface SkinSpec extends Partial<Omit<NornsArtSpec, "glass">> {
+  /** an SVG in the skin's folder to show instead of drawing the parts (optional) */
+  art?: string;
   viewBox: [number, number, number, number];
   screen: { x: number; y: number; w: number; h: number };
-  /** the glass round the screen, for the screenshot's margin (optional: no margin without it) */
-  glass?: { x: number; y: number; w: number; h: number };
-  pixel?: string;
+  /** the glass round the screen, also the screenshot's margin (a drawn skin needs it; an `art`
+   * skin without it gets no margin) */
+  glass?: RectSpec;
   controls: Record<string, { cx: number; cy: number; r: number }>;
   /** the fourth encoder, for scripts written for a Fates (optional: no knob 4 without it) */
   fates?: FatesSpec;
@@ -276,6 +264,26 @@ interface Skin extends SkinSpec {
    * board, a bigger screen in the middle and the controls along its edges.
    * Without it the skin has one face only (?face=shields stays full). */
   shields?: SkinSpec;
+}
+
+/** the parts to draw, or null when the skin doesn't give them all */
+function artSpec(skin: Skin): NornsArtSpec | null {
+  const { body, jacks, glass, key, enc } = skin;
+  return body && jacks && glass && key && enc ? { body, jacks, glass, key, enc } : null;
+}
+
+/** linear r, g, b of a CSS colour (the theme's --screen-pixel), whatever its notation: the
+ * browser draws it and reads the pixel back. White if it isn't a colour. */
+function colorToLinear(css: string): number[] {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  if (!ctx || !css) return hexToLinear("#ffffff");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = css;
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+  return hexToLinear("#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1));
 }
 
 interface Face {
@@ -312,7 +320,6 @@ async function build(): Promise<void> {
   const base = `skins/${SKIN}/`;
   const skin: Skin = await (await fetch(base + "skin.json")).json();
   const spec = faceSize === "shields" && skin.shields ? skin.shields : skin;
-  const art = await (await fetch(base + spec.art)).text();
   const [vx, vy, vw, vh] = spec.viewBox;
 
   // a key held while the size changes would stay down in matron: let it up first
@@ -328,12 +335,26 @@ async function build(): Promise<void> {
   device.style.aspectRatio = `${vw} / ${vh}`;
   device.dataset.w = String(spec.w ?? 760); // devices.ts places and scales it
 
+  // the Fates' fourth knob, while the option is on: the art draws it with the other knobs, from
+  // the face's own enc numbers, so it looks like its neighbours and takes the theme's colours
+  const e4 = fates && spec.fates ? spec.fates.e4 : null;
+  hasE4 = !!e4;
+
   const artBox = document.createElement("div");
   artBox.className = "layer";
-  artBox.innerHTML = art;
-  const svg = artBox.querySelector("svg");
-  svg?.setAttribute("width", "100%");
-  svg?.setAttribute("height", "100%");
+  const parts = artSpec(spec);
+  if (spec.art || !parts) {
+    artBox.innerHTML = spec.art ? await (await fetch(base + spec.art)).text() : "";
+    const svg = artBox.querySelector("svg");
+    svg?.setAttribute("width", "100%");
+    svg?.setAttribute("height", "100%");
+    if (!spec.art) console.error(`grey-area face: skin ${SKIN} has neither art nor all its parts`);
+    // an art face isn't drawn by norns-art, so its knob 4 is the one shape drawn here: the same
+    // four circles a control gets, in the same classes and so the same colours
+    if (e4 && spec.enc) artBox.appendChild(drawShapes(controlShapes(spec.enc, e4), spec.viewBox));
+  } else {
+    artBox.appendChild(drawNorns(parts, e4 ? { ...spec.controls, e4 } : spec.controls, spec.viewBox));
+  }
   device.appendChild(artBox);
 
   // the screen's light round the glass: a layer between the art and the screen canvas
@@ -350,7 +371,8 @@ async function build(): Promise<void> {
   spillLayer.setAttribute("viewBox", spec.viewBox.join(" "));
   spillLayer.setAttribute("class", "layer lights");
   spillLayer.setAttribute("aria-hidden", "true");
-  const spill = screenSpill(spillLayer, s, spec.pixel || "#ffffff");
+  // a lit pixel's colour is the theme's (theme.css)
+  const spill = screenSpill(spillLayer, s, "var(--screen-pixel)");
   device.appendChild(spillLayer);
 
   // the screen: a 128 x 64 canvas scaled up without smoothing
@@ -374,23 +396,21 @@ async function build(): Promise<void> {
   const over = document.createElementNS(SVGNS, "svg");
   over.setAttribute("viewBox", spec.viewBox.join(" "));
   over.setAttribute("class", "layer controls");
-  // the skin's own six, then (with the Fates option on) the fourth encoder, which no art
-  // draws: its knob is painted here first, from the same numbers as the art's own
-  const entries: { id: string; at: { cx: number; cy: number; r: number }; body?: KnobBody }[] = Object.entries(
+  // the skin's own six, then (with the Fates option on) the fourth encoder, whose knob the art
+  // has already drawn: here it gets its hit area, ring, trail and turn marker
+  const entries: { id: string; at: { cx: number; cy: number; r: number } }[] = Object.entries(
     spec.controls,
   ).map(([id, at]) => ({ id, at }));
-  hasE4 = !!(fates && spec.fates);
-  if (hasE4 && spec.fates) entries.push({ id: "e4", at: spec.fates.e4, body: spec.fates.body });
-  for (const { id, at: c, body } of entries) {
+  if (e4) entries.push({ id: "e4", at: e4 });
+  for (const { id, at: c } of entries) {
     const n = Number(id.slice(1));
     const g = document.createElementNS(SVGNS, "g");
     g.setAttribute("transform", `translate(${c.cx} ${c.cy})`);
-    g.setAttribute("class", `control ${id[0] === "k" ? "key" : "enc"}${body ? " drawn" : ""}`);
+    g.setAttribute("class", `control ${id[0] === "k" ? "key" : "enc"}`);
     const hit = document.createElementNS(SVGNS, "circle");
     hit.setAttribute("r", String(c.r));
     hit.setAttribute("class", "hit");
     g.appendChild(hit);
-    if (body) knobBody(g, body);
     const title = document.createElementNS(SVGNS, "title");
     title.textContent = id.toUpperCase();
     g.appendChild(title);
@@ -420,34 +440,15 @@ async function build(): Promise<void> {
   device.appendChild(over);
   if (params.has("hits")) device.classList.add("show-hits");
 
+  const pixel = getComputedStyle(document.documentElement).getPropertyValue("--screen-pixel").trim();
   current = {
     ctx: canvas.getContext("2d") as CanvasRenderingContext2D,
-    tint: hexToLinear(spec.pixel || "#ffffff"),
+    tint: colorToLinear(pixel),
     spill,
   };
   // the link may already be up (a size change, or a late skin): ask for the
   // frame now, so the new canvas doesn't sit blank until the next redraw
   if (ws && ws.readyState === WebSocket.OPEN) send("h");
-}
-
-/** paints the knob the art doesn't draw (the Fates' fourth encoder): the dark gap in the panel
- * round it, then its bevelled rim - circle and stroke each, as the art draws its own knobs, in
- * the numbers skin.json gives for this face */
-function knobBody(g: SVGElement, b: KnobBody) {
-  const edge = b.edge ?? "#222225";
-  const circles: [number, string, number][] = [
-    [b.gap, b.gapFill ?? "#050505", b.gapStroke],
-    [b.rim, b.rimFill ?? "#1B1B1D", b.rimStroke],
-  ];
-  for (const [r, fill, w] of circles) {
-    const c = document.createElementNS(SVGNS, "circle");
-    c.setAttribute("r", String(r));
-    c.setAttribute("fill", fill);
-    c.setAttribute("stroke", edge);
-    c.setAttribute("stroke-width", String(w));
-    c.setAttribute("class", "body");
-    g.appendChild(c);
-  }
 }
 
 function wireKey(el: SVGElement, n: number) {

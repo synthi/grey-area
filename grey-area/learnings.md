@@ -19,6 +19,11 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   once (or a menu RESTART during a start by hand) lost the first copy's pids, left it running,
   and the second copy's crone segfaulted. Now: one start or stop at a time (a mkdir lock),
   start stops a running copy first, and every process is matched by command line too. (PR 7)
+- **When you ask whether an extra norns is running, ask JACK, not the pids file.** A live
+  first pid only says some process kept that number: a norns b whose crone had died (or whose
+  JACK server had restarted) still said "already running", had no `b-` ports, and blocked
+  every later start until a manual `extra stop 1`. Now `extra start` calls it running only when
+  `b-crone:output_1` is on JACK, and clears a leftover pids file's processes first.
 - **When you match sclang on the Mac, match its resolved path too.** `$P/bin/sclang` is a
   wrapper that execs `.../SuperCollider.app/Contents/MacOS/sclang`, so the running command line
   never shows the wrapper's path. (PR 7)
@@ -48,6 +53,15 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   to the terminal width (79 columns when piped) and the face server's work dir comes later than
   that, so plain `ps -o args=` would name this copy's own face page as another copy. Found on
   the test Mac with ~/GreyAreaTest/we beside the default. (setup PR)
+- **Check sclang's and scsynth's ports (57120, 57110) before starting too: sclang never fails
+  on a taken port, it just takes the next one.** With the SuperCollider app open, its own sclang
+  held 57120, so ours quietly took 57121 (sclang.log: "OSC rx port: 57121"). matron sends to
+  sclang on 57120 (its -e default), so its hello went to the app's interpreter, and the boot ended
+  40 s later in SUPERCOLLIDER FAIL with nothing in any log saying why. The "Class extension for
+  nonexistent class 'EnvelopeView'" error in sclang.log is a red herring: sc3-plugins extends a
+  Qt class our GUI-less sclang doesn't have, and it shows on every boot. Start now names the
+  SuperCollider app when it holds either port. Our own sclang and scsynth don't have the work
+  dir on their command line, so that check skips our_pids' sclang and its child scsynth instead.
 - **When you write shell for the Mac, run it under bash 3.2 as well.** macOS ships bash 3.2:
   no associative arrays, no `${var,,}`, no `mapfile`, and `set -u` rejects an empty array. In
   the cloud, bash-3.2.57 from ftp.gnu.org builds in a minute with
@@ -345,6 +359,33 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   steady. With the longer wait, 3 runs of 21 shots each matched the old page to 0 px. A
   stand-in matron (a WebSocket on 5558 sending one fixed frame on "h") and the real
   face-server.py give the page everything but norns. (Vite PR)
+- **When a screenshot needs a norns key held or a knob turning, use the keyboard shortcuts, not
+  the `down` class or `--act` set by hand.** face.ts puts its own key state back within half a
+  second, so a hand-set `down` came and went between runs and two runs of the same build differed
+  by about 1100 px round K1 and E1. Holding `1` and pressing `s` twice lights K1 and E2 every
+  time. The knob's light still fades with time, so 33 px of its trail differ by 1 level in 255
+  between two runs of the same build: that is the shot's precision there, not a change. (Theme
+  tokens PR)
+- **When you swap a Tailwind palette colour with an opacity, like `border-green-500/70`, for a
+  token, `border-(--drop)/70`, expect the same pixels but a different fallback.** Tailwind writes a
+  hex fallback (`#00c758b3`) for the palette colour, but can't work one out for a variable, so the
+  fallback is the opaque colour. Only browsers without `color-mix()` (Safari before 16.2) would
+  use it, and Tailwind v4 already needs Safari 16.4, so in practice nobody sees it; the shots
+  matched to 0 px. Read the built CSS in `dist/assets/` to see both. (Theme tokens PR)
+- **When a screenshot needs the sound-stopped banner, give face-server.py a status file, don't
+  unhide the banner by hand.** `status.ts` asks `/api/status` every 2 s and hides it again, so a
+  hand-shown banner was there in one run and gone in the next. A file holding
+  `{"audio": "stopped", "at": "12:00:00"}` as face-server.py's 4th argument shows it every time.
+  (Norns drawn in code PR)
+- **When you swap Figma's SVG of a shape for the same shape drawn in code, expect only
+  anti-aliasing to differ.** Figma draws circles as four Bezier curves and an inside line as a
+  centred stroke masked by the shape; the browser's own circle and a half-width stroke set half
+  way in cover the same band. Over the whole norns at 1x, 3485 edge pixels differed: 2032 by 1-2
+  levels in 255, 39 by more than 10, at most 14; every flat fill matched exactly (Figma's
+  `color(display-p3 ...)` fallbacks render as the same bytes as their hex). Drawing Figma's
+  masked strokes in code instead barely changed that (3334 px, at most 16, measured before the
+  banner was in the shots), so the simpler way
+  stayed. (Norns drawn in code PR)
 
 - **When a Radix tooltip wraps a dropdown menu's trigger, keep the tooltip shut while the menu
   is open and for about 300 ms after it closes.** Uncontrolled, the tooltip showed over the open
@@ -404,6 +445,37 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   change costs the device nothing. (`lua/test/core/encoders_test.lua` fails 5 of 7 on the old
   file, the two errors being that `nil` arithmetic.)
 
+- **A skin's fourth knob is drawn from the same numbers as the other knobs, in the art's layer.**
+  `norns-art.ts` draws every control the skin lists, from `key` or `enc`, in classes that
+  `style.css` colours with the theme's tokens. So the Fates' knob 4 is one more entry passed to
+  `drawNorns` (`{...skin.controls, e4}`), and it gets the geometry and the theme for free - 40
+  lines of hand painting (`knobBody`, a `fates.body` block with fills and strokes) went away.
+  Drawing it in the art's layer rather than in `.controls` also puts it under the hit area by
+  order, so it no longer needs `pointer-events: none`. A face that brings its own SVG (`art`,
+  the shields face) isn't drawn by `norns-art`, so it gives `enc` and the page paints that one
+  knob in the art's layer, in the same classes; when that face moves to numbers, that goes too.
+
+## Terminal (setup.sh, grey-area/run)
+
+- **When a step needs a progress bar, draw it yourself: gum 0.17 has none, and `gum spin`'s
+  title can't change while it runs.** ui.sh's own spinner reads the step's log for cmake's
+  `[ 45%]` or waf and ninja's `[123/456]` and draws the bar. (terminal polish PR)
+- **When a box holds OSC 8 links, don't draw it with `gum style`.** It counts the link's escape
+  codes as width, so the right border lands far out. `ui_card` draws it in bash and measures the
+  lines with escapes stripped. (terminal polish PR)
+- **When recording gum in a pseudo-terminal, answer its terminal queries.** gum asks for the
+  background colour (OSC 11) and the cursor position (`ESC[6n`) and waits about 5 s for a reply,
+  so every gum call stalled 5 s in a pty that didn't answer. A real terminal answers at once.
+  (terminal polish PR)
+- **When a variable is followed by a non-ASCII character in a string, brace it: `"${rule}─"`,
+  never `"$rule─"`.** macOS's bash 3.2 under a UTF-8 locale reads the glyph's bytes as part of
+  the name, so `set -u` stopped `grey-area/run` with `_rule?: unbound variable`. Linux bash 3.2
+  (glibc) didn't, so the cloud tests missed it. `grep -nP '\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]'`
+  finds any left. (terminal polish fix PR)
+- **When bash handles glyphs like `▁` or `▌`, keep them in arrays, not one string.** Under a
+  non-UTF-8 locale bash slices `${s:i:1}` by bytes, cutting a glyph in half. Checked with bash
+  3.2.57 and `LANG=C`. (terminal polish PR)
+
 ## Checking against the device
 
 - **When a change makes Grey Area draw something the device doesn't (a convenience, like
@@ -418,6 +490,18 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   clear an empty test script first.** A running norns keeps menu state between runs, and
   `_menu.locked` is only true on a fresh boot.
 - **Screens are 0 px only with Cairo 1.16.0 and FreeType 2.10.4**, the device's versions.
+- **When a launcher makes a norns home, copy `grey-area/version.txt` into it, and bump that
+  file when the tree moves to a newer norns release.** norns reads `norns.version.update` from
+  `~/version.txt`, which the device gets from each update tarball, not from git. Without it the
+  version is "000000", so any script that sets `norns.version.required` (mlre: 231114) stops
+  with "version 231114 required, try SYSTEM > UPDATE". The file holds the release number only:
+  norns reads its first line. The home screen's stats view (K2) shows it too, as on the device.
+
+- **When a check script cables or loads things on a shared JACK server, put them back at its
+  end, because the next script's null case assumes a clean start.** `m0-test.py` left norns a
+  cabled into b's input; `m0-restart.py` run straight after it then saw b's output move by
+  -15.6 dBFS while a restarted, which looked like cross-talk. Unplugged at the end, all three
+  pass in any order. (tabletop, 28 Nov 2026)
 
 ## CI
 
