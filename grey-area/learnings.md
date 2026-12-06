@@ -421,6 +421,71 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   `button.tsx`. A dry run of `animate all` then showed it would strip the toast's CSS stack
   (the stacking, expand-on-hover and swipe transforms) for Animate UI's springs, so the drop
   toasts keep their design only with `animate all --exclude toast`. (drop toasts PR)
+- **When a window-wide shortcut uses Space, stop its key up too, not just its key down.** A
+  button presses itself on Space's key up, and a bar button clicked with the mouse keeps the
+  focus, so Space would press it again; the key down is what scrolls the page. `face.ts`
+  stops the down, and the up while Space was holding K1. Checked in Chromium
+  (Playwright): Space with the Shortcuts button focused sent `k 1 1`, `k 1 0` and clicked
+  nothing; Enter still clicked it. (Space as K1 PR)
+- **When you write GIF frame delays, never go under 2/100 s.** Browsers (Chrome, Safari,
+  Firefox) play a delay of 0 or 1 hundredth as 10 hundredths, so a 60 fps capture written frame
+  for frame plays at a tenth of its speed. `gif.ts` merges frames closer than 20 ms and rounds
+  each frame's time on the recording's own clock, so the GIF still lasts as long as the
+  recording. (Capture menu PR)
+- **When you draw the norns' SVG art into a canvas, write its colours into the copy first.** An
+  SVG drawn as an image doesn't see the page's stylesheet, and the drawn art takes every colour
+  from style.css classes, so it comes out black (measured in Chromium: rgb(0, 0, 0) where the
+  page draws the body rgb(12, 12, 13)). `frame.ts` copies each shape's computed
+  fill, stroke and opacity into its style before serializing. (Capture menu PR)
+
+- **When you make a light theme, keep the bodies mid grey, put unlit keys and LEDs a step
+  above the body, and give the LEDs a little hue.** A lit key mixes from its unlit colour up
+  to `--led`, and nothing is brighter than `--led`. The first silver had light bodies
+  (#E2E2E2) and dark unlit keys, so a mid level crossed the body's brightness and vanished.
+  In the rework, a #A7A7A7 body with #BEBEBE unlit keys left only about 0.14 OKLCH lightness
+  between unlit and full. With black's cream LED (#f4ecd8, chroma about 0.025), a level 4 row
+  of grid keys was barely visible in a 2x screenshot. With a warmer `#FFE8B6` (chroma 0.07),
+  the same row read clearly, because on neutral greys a small hue change is easier to see than
+  a small brightness change. The maintainer's final pick, `#f2eec5` (chroma 0.05), sits between
+  the two. Make the greys exactly neutral (R = G = B), so the LED is the only colour. (themes PR)
+
+- **When you size a background in `cqw` on the element that is itself the container, use `%`
+  instead.** An element's own properties resolve container units against its nearest ancestor
+  container, not itself, and the arc's wrapper has no container above it. So `45cqw` there
+  measured the window (about 650 px), and the arc's brushed grain came out half again as
+  coarse as the grid's, whose background sits inside its container. `45% auto` is a share of
+  the element's own box, which is what was meant. (textures PR)
+
+- **When you put a layer behind an element's children, don't reach for `isolation: isolate`
+  plus a `z-index: -1` pseudo-element if the null case has to stay exact.** That route moved
+  120 px of the arc's LED glows by up to 2 levels against main, even with the layer empty,
+  because the glows then composite inside a new group. A second background layer on the same
+  element (`background-image` with `background-blend-mode`) is 0 px when it is `none`. It has
+  no opacity of its own, so the texture builds its strength into its own contrast instead.
+  (textures PR)
+
+- **When many SVG elements each need a glow, blur a copy of them in a group, not a
+  drop-shadow on each.** The arc's 4 rings of 64 LEDs, every LED changing every frame,
+  measured in headless Chromium (software rendering, 2x, so the figures only compare the
+  methods): 14.2 ms a frame with no glow, 20.9 ms with copies of the LEDs in two groups per
+  ring each blurred once (near and far), 23.4 ms with the old single `drop-shadow` per LED,
+  and 49.5 ms with two `drop-shadow`s per LED. The group gives the three layers for less
+  than the one the page had. `box-shadow` does not apply to SVG shapes, and `drop-shadow`
+  has no spread: a stroke twice the spread wide on the copies grows them before the blur.
+  Each glow's strength is `color-mix(colour calc(var(--g) * N%), transparent)` on the copy,
+  with `--g` worked out in CSS from the LED's own `--l`. Blur the groups with an SVG
+  `<filter>` (`filter="url(#id)"`, `feGaussianBlur`), not CSS `filter: blur()`: the first
+  version used the CSS one, which looked right in Chromium, but the maintainer's page showed
+  the glows as sharp, scalloped blobs, so that browser took no blur from it (probably Safari,
+  which ignores CSS filter functions on SVG shapes; not reproduced, since only Chromium is
+  here). The two renders agree to within 4 of 255 in Chromium. (Arc ring PR)
+
+- **When tokens have a default set for dark and one for light, wrap both sets in `:where()`.**
+  `:root[data-mode="light"]` has more specificity than a theme file's plain `:root`, so a
+  theme's own override of a token would lose to the light set, but only in light mode, which is
+  easy to miss. `:where(:root)` and `:where(:root[data-mode="light"])` both count as zero, the
+  light one wins by coming later, and any theme `:root` beats both. Checked in the page: with a
+  light-set rule injected, Paper and Chalk took it and the dark themes did not. (Arc modes PR)
 
 - **When you read another program's numbers once a second, give it a pty, not a pipe.**
   `jack_cpu_load` prints its line with `printf` and never flushes: over a pipe the lines stay in
@@ -615,3 +680,8 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   in landscape - worse than the height it frees), and a bar dragged from the strip must go back
   to `position: fixed` or it inherits the strip's row. The strip is measured, not assumed: its
   row wraps to two on a narrow window, and the area under it follows.
+- **When two face PRs merge one after the other, run `pnpm typecheck` on main (or on a branch
+  after merging main in), not only the tests.** Git merged capture (#58) and the TV switch-off
+  (#59) without a conflict, but each had added a top-level `lastFrame` to `face.ts`: the
+  duplicate declaration broke the "face page" check on main, while the tests still passed.
+  Capture's is now `lastPixels`. (Tonalist themes PR)
