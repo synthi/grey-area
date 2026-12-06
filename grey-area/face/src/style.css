@@ -102,11 +102,13 @@ main { color: var(--page-fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, 
   user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }
 #sixteen .slot { fill: var(--norns-well); stroke: var(--norns-edge); stroke-width: 0.5; }
 #sixteen .cap ellipse { fill: var(--norns-cap); stroke: var(--norns-edge); stroke-width: 0.5; }
-/* a step above --shade-5: the top of a cap catches the light */
-#sixteen .cap ellipse.top { fill: #232327; stroke: none; }
+/* the cap's top, a step darker than its sides: the theme's own shade, mixed in, so the caps
+   follow the theme as the norns' knobs do (a light theme gets a light grey, not a black one) */
+#sixteen .cap ellipse.top { fill: color-mix(in oklab, var(--norns-cap), var(--norns-cap-shade) 18%); stroke: none; }
 #sixteen .cap .line { stroke: var(--norns-light); stroke-width: 1.1; stroke-linecap: round;
   opacity: calc(0.12 + var(--l, 0) * 0.78); }
-#sixteen .cap:hover ellipse, #sixteen .cap.drag ellipse { stroke: #3a3a3f; }
+#sixteen .cap:hover ellipse, #sixteen .cap.drag ellipse { stroke: var(--norns-rim); }
+/* the four mounting holes: a hole in the panel, near-black in every theme */
 #sixteen .hole { fill: #101012; }
 #audio-alert { max-width: 640px; padding: 8px 14px; border: 1px solid var(--page-alert); border-radius: 6px;
   color: var(--page-alert); text-align: center; }

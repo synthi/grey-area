@@ -2,11 +2,11 @@
 // to the bottom left on wide windows, under the face on narrower ones (both drawn, CSS shows
 // one). Under the face the blocks sit side by side, in columns, and wrap when the window is too
 // narrow for all of them; at the bottom left they stack. The control bar's keyboard button (or ?) shows and hides them. The norns keys come
-// from keys.ts's own maps, so they can't drift from what the keys do; the grid and arc show
-// only while they are on.
+// from keys.ts's own maps, so they can't drift from what the keys do; the 16n, the grid and the
+// arc show only while they are on.
 //
-// Each device is a block, in the order the devices are on the page (devices.ts: norns, grid,
-// arc unless moved with their handles), top to bottom. Blocks stack up from the bottom, so a
+// Each device is a block, in the order the devices are on the page (devices.ts: norns, 16n,
+// grid, arc unless moved with their handles), top to bottom. Blocks stack up from the bottom, so a
 // device turned on last in the order comes in at the bottom and pushes the others up. That
 // follows Animate UI's list recipe, with its motion tokens: a new block fades in and rises 8px;
 // a block that goes fades and shrinks a little in place while the others glide down to close
@@ -180,7 +180,8 @@ export function ControlsHelp({
   // gap, not margins, between blocks: a block leaving is taken out of the flow at once
   // (popLayout), and anchored to the bottom, so the ones above close the gap downwards.
   // Under the face the blocks are columns of one width (14rem fits the widest entry, "Click
-  // the middle" or "Latch the push", with room; three fit a 768px window), centred and
+  // the middle" or "Latch the push", with room; three fit a 768px window, and four with the
+  // 16n on a 992px one), centred and
   // wrapping to the next row when the window is too narrow. items-start: else a short block
   // stretches to the tallest and spreads its rows. A block leaving or coming in moves the
   // others sideways, and the anchor is the top, where they all start. The slot in index.html

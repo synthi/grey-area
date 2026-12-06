@@ -685,3 +685,10 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   (#59) without a conflict, but each had added a top-level `lastFrame` to `face.ts`: the
   duplicate declaration broke the "face page" check on main, while the tests still passed.
   Capture's is now `lastPixels`. (Tonalist themes PR)
+- **A whole-device capture has to be told which face is built, and a shape drawn beside the art
+  is not in it.** The Fates' knob 4 was a second SVG next to the shields art (an `art` face isn't
+  drawn by norns-art), and the capture copies the first SVG it finds, so the knob was missing from
+  every picture; it is drawn into the art's own SVG now, in its units. And `deviceArt()` was given
+  the full face's `viewBox` and `screen` while the shields face was built, which puts the screen
+  where the full face has it: the picture has to come from the face built now (`spec`). (Themes and
+  capture merge)
