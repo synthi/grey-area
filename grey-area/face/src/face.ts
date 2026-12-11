@@ -28,7 +28,7 @@ import { W, H, MODE, parseFrame, render, hexToLinear, type Frame } from "./light
 import { statusLine } from "./live-text";
 import { keyLight, knobLight, knobTurned, resetKnobs, screenSpill } from "./face-lights";
 import { listenForEnding, onEnding, type Ending } from "./run-ending";
-import { controlShapes, drawNorns, drawShapes, type NornsArtSpec, type RectSpec } from "./norns-art";
+import { controlShapes, drawNorns, drawShapes, type LabelSpec, type NornsArtSpec, type RectSpec } from "./norns-art";
 import { FADE_MS, TV_OFF_MS, fadeFrame, seeded, shownLevels, tvOffFrame } from "./tv-off";
 
 const params = new URLSearchParams(location.search);
@@ -36,6 +36,8 @@ const SKIN = params.get("skin") || "black";
 const MATRON_PORT = 5558;
 /** matron's address; matronURL() sets it, from what the face server says (?matron= wins) */
 let URL_ = params.get("matron") || `ws://127.0.0.1:${MATRON_PORT}`;
+/** which norns this face is, for a skin's label ({name} in its lines): A unless ?name= says */
+const NAME = params.get("name") || "A";
 // level 1's glow, to match the device by eye (light.ts GLOW until photos calibrate it)
 const glowParam = parseFloat(params.get("glow") ?? "");
 const GLOW_ = Number.isFinite(glowParam) ? glowParam : undefined;
@@ -250,6 +252,11 @@ interface Skin extends SkinSpec {
    * board, a bigger screen in the middle and the controls along its edges.
    * Without it the skin has one face only (?face=shields stays full). */
   shields?: SkinSpec;
+  /** the widest the face is drawn, in page px (the black norns is 760); the shield is narrower,
+   * so both are drawn at one scale beside the grid and arc */
+  width?: number;
+  /** small text printed on the body, {name} standing for the norns' name (optional) */
+  label?: LabelSpec;
 }
 
 /** the parts to draw, or null when the skin doesn't give them all */
@@ -345,7 +352,9 @@ async function build(): Promise<void> {
   resetKnobs();
   device.replaceChildren();
   device.style.aspectRatio = `${vw} / ${vh}`;
-  device.dataset.w = String(spec.w ?? 760); // devices.ts places and scales it
+  // the width the face is drawn at: its own (a skin with a shields face gives the built face
+  // one), else the skin's (a skin whose one face is narrower, as the shield), else the black one
+  device.dataset.w = String(spec.w ?? skin.width ?? 760); // devices.ts places and scales it
 
   // the Fates' fourth knob, while the option is on: the art draws it with the other knobs, from
   // the face's own enc numbers, so it looks like its neighbours and takes the theme's colours
@@ -370,7 +379,9 @@ async function build(): Promise<void> {
       else artBox.appendChild(shapes);
     }
   } else {
-    artBox.appendChild(drawNorns(parts, e4 ? { ...spec.controls, e4 } : spec.controls, spec.viewBox));
+    // a skin's name plate (the shield's): {name} is this norns' letter, ?name= or A
+    const label = skin.label && { ...skin.label, lines: skin.label.lines.map((l) => l.replaceAll("{name}", NAME)) };
+    artBox.appendChild(drawNorns(parts, e4 ? { ...spec.controls, e4 } : spec.controls, spec.viewBox, label));
   }
   device.appendChild(artBox);
   const artSvg = artBox.querySelector("svg");

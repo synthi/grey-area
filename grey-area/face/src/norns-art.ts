@@ -44,6 +44,16 @@ export interface NornsArtSpec {
   enc: ControlSpec;
 }
 
+/** a few lines of small text printed on the body (the shield's name plate): x and y are the
+ * first line's baseline start, size the text's height, leading the step between lines */
+export interface LabelSpec {
+  x: number;
+  y: number;
+  size: number;
+  leading: number;
+  lines: string[];
+}
+
 export interface Shape {
   tag: "rect" | "circle";
   /** the part it draws, which is also its class, so style.css can colour it */
@@ -96,8 +106,13 @@ export function nornsShapes(
 
 const SVGNS = "http://www.w3.org/2000/svg";
 
-/** the shapes as an SVG element filling its box, in the skin's viewBox */
-export function drawShapes(shapes: Shape[], viewBox: [number, number, number, number]): SVGSVGElement {
+/** the shapes as an SVG element filling its box, in the skin's viewBox (and a skin's few lines
+ * of printed text under them, optional: the shield's name plate) */
+export function drawShapes(
+  shapes: Shape[],
+  viewBox: [number, number, number, number],
+  label?: LabelSpec,
+): SVGSVGElement {
   const svg = document.createElementNS(SVGNS, "svg");
   svg.setAttribute("viewBox", viewBox.join(" "));
   svg.setAttribute("width", "100%");
@@ -110,6 +125,19 @@ export function drawShapes(shapes: Shape[], viewBox: [number, number, number, nu
     for (const [k, v] of Object.entries(s.attrs)) e.setAttribute(k, String(v));
     svg.appendChild(e);
   }
+  if (label) {
+    const t = document.createElementNS(SVGNS, "text");
+    t.setAttribute("class", "label");
+    t.setAttribute("font-size", String(label.size));
+    label.lines.forEach((line, i) => {
+      const span = document.createElementNS(SVGNS, "tspan");
+      span.setAttribute("x", String(label.x));
+      span.setAttribute("y", String(label.y + i * label.leading));
+      span.textContent = line;
+      t.appendChild(span);
+    });
+    svg.appendChild(t);
+  }
   return svg;
 }
 
@@ -118,6 +146,7 @@ export function drawNorns(
   art: NornsArtSpec,
   controls: Record<string, { cx: number; cy: number }>,
   viewBox: [number, number, number, number],
+  label?: LabelSpec,
 ): SVGSVGElement {
-  return drawShapes(nornsShapes(art, controls), viewBox);
+  return drawShapes(nornsShapes(art, controls), viewBox, label);
 }

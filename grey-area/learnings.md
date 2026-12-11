@@ -7,6 +7,13 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
 
 ## Processes, start and stop
 
+- **When run-norns-mac.sh starts anything after `export HOME="$WE"`, make sure it gets the real
+  GA_HOME.** paths.sh takes GA_HOME from HOME when it isn't set, so a script run after that
+  line (or from the sudo stand-in, the face server's restart) finds `$WE/Library/GreyArea`
+  instead of `~/Library/GreyArea`. A restart started norns b in a fresh home there: its last
+  script was gone, and `grey-area/run b stop` looked in the real home and found nothing to stop.
+  GA_HOME is exported beside GA_WE now.
+
 - **When you check whether a process has ended on Linux, use `kill -0`, not ps's state.** A
   process whose main thread has returned shows as a zombie (Z) while its other threads still
   run; jackd does that while it closes its server. A restart that trusted Z started a new
@@ -519,6 +526,16 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   order, so it no longer needs `pointer-events: none`. A face that brings its own SVG (`art`,
   the shields face) isn't drawn by `norns-art`, so it gives `enc` and the page paints that one
   knob in the art's layer, in the same classes; when that face moves to numbers, that goes too.
+
+- **When you change shapes inside an SVG group that has a `filter`, change the filter too.**
+  Each change repaints only the changed shape's own box, and a terminal app's built-in browser
+  (where the maintainer had the page open) filled that box from the blur it had drawn before: while a ring turned fast, smeared rectangles of
+  old LEDs showed until something redrew the whole arc (letting go of the drag). Opaque unlit
+  LEDs had hidden most of it; see-through ones showed it. `arc.ts` now nudges each
+  `feGaussianBlur`'s `stdDeviation` by 0.001 on every frame where an LED changed, which throws
+  the old blur away. No cost in Chromium (median frame 38 ms vs 41 ms, software raster). Not
+  reproduced in Chromium, which repaints correctly; kept as a cheap guard for embedded
+  browsers. (Arc and theme tweaks PR)
 
 ## Terminal (setup.sh, grey-area/run)
 
