@@ -35,8 +35,9 @@ const BOTTOM = 16;
 const WIDE = 768; // narrower windows keep one column that scrolls (Tailwind's md)
 const MIN_SCALE = 0.4; // below this a fitted column scrolls instead of shrinking
 const MAX_SCALE = 1.2; // above this the page stops growing: past it the sums stop making sense
-// each block's height / width until it can be measured (norns before its skin has loaded)
-const FALLBACK: Record<DeviceId, number> = { norns: 1030 / 1575, sixteen: 125.73 / 254, grid: 0.5, arc: 0.286 };
+// each block's height / width until it can be measured (norns before its skin has loaded). The
+// 16n's panel is drawn in the grid's shape (both are 16 x 8), not in its hardware's 254 x 125.73
+const FALLBACK: Record<DeviceId, number> = { norns: 1030 / 1575, sixteen: 0.5, grid: 0.5, arc: 0.286 };
 // Animate UI's spring.reflow and transition.fade (@animate-ui/react/utils/motion), copied
 // here so the layout doesn't load React
 const REFLOW = { type: "spring", stiffness: 500, damping: 40 } as const;
@@ -130,9 +131,12 @@ function shown(): DeviceId[] {
   return order.filter((id) => blocks[id] && !blocks[id].hidden);
 }
 
-/** height / width, measured: the transform during an animation scales both alike */
+/** height / width, measured: the transform during an animation scales both alike. The 16n is
+ * drawn in the grid's own shape, so its box takes the grid's height: the two panels line up
+ * edge to edge and a fader sits under each of the grid's columns (sixteen.ts places them) */
 function ratio(id: DeviceId) {
-  const b = blocks[id]?.getBoundingClientRect();
+  const el = id === "sixteen" ? blocks.grid ?? blocks.sixteen : blocks[id];
+  const b = el?.getBoundingClientRect();
   return b && b.width > 0 && b.height > 0 ? b.height / b.width : FALLBACK[id];
 }
 
@@ -233,6 +237,9 @@ function layout(move: boolean) {
       el.style.top = `${r.y}px`;
       el.style.width = `${r.w}px`;
     }
+    // the 16n's panel is the grid's box: same width (above) and same height (here), so the two
+    // line up edge to edge; its own CSS fills whatever it is given (style.css)
+    if (id === "sixteen" && Math.abs(el.offsetHeight - r.h) >= 0.5) el.style.height = `${r.h}px`;
     rects[id] = r;
     if (drag?.id === id) {
       follow();

@@ -32,7 +32,38 @@ import { controlShapes, drawNorns, drawShapes, type LabelSpec, type NornsArtSpec
 import { FADE_MS, TV_OFF_MS, fadeFrame, seeded, shownLevels, tvOffFrame } from "./tv-off";
 
 const params = new URLSearchParams(location.search);
-const SKIN = params.get("skin") || "black";
+// ---- which skin ---------------------------------------------------------
+// A skin is a folder in public/skins: its skin.json, and either its parts or an art SVG. The
+// norns menu picks one and this browser remembers it (?skin= picks one for a link or a test, and
+// the menu's own pick clears it, so the menu always wins afterwards).
+
+/** the skins that ship with the page, in the norns menu's order */
+export const SKINS: readonly { id: string; label: string }[] = [
+  { id: "black", label: "norns" },
+  { id: "shield", label: "norns shield" },
+];
+const SKIN_KEY = "ga-skin";
+
+/** drops one of the page's query switches once the menu has picked it, so a link's choice
+ * (?skin=, ?face=, ?fates=) doesn't keep winning over the one just made */
+function clearQuery(name: string): void {
+  const url = new URL(location.href);
+  if (!url.searchParams.has(name)) return;
+  url.searchParams.delete(name);
+  history.replaceState(null, "", url);
+}
+
+function loadSkin(): string {
+  const asked = params.get("skin"); // ?skin= wins, for testing and links
+  if (asked) return asked;
+  try {
+    return localStorage.getItem(SKIN_KEY) || "black";
+  } catch {
+    return "black"; // private window
+  }
+}
+
+let SKIN = loadSkin();
 const MATRON_PORT = 5558;
 /** matron's address; matronURL() sets it, from what the face server says (?matron= wins) */
 let URL_ = params.get("matron") || `ws://127.0.0.1:${MATRON_PORT}`;
@@ -105,11 +136,43 @@ export function setFaceSize(s: FaceSize): void {
   } catch {
     /* private window */
   }
+  clearQuery("face"); // the menu's pick beats a link's ?face=
   build().catch((err) => {
     console.error(err);
     setStatus(`Can't load skin "${SKIN}"`, "error", `Can't load skin "${SKIN}": ${err}`);
   });
   for (const l of sizeListeners) l(faceSize);
+}
+
+// ---- the skin built now --------------------------------------------------
+/** what the face is drawn from now: the skin's folder, and whether it offers a shields face
+ * (the norns menu greys Face out for a skin that has one face only) */
+export type SkinInfo = { name: string; shields: boolean };
+let skinInfo: SkinInfo = { name: SKIN, shields: false };
+const skinListeners = new Set<(s: SkinInfo) => void>();
+
+/** calls back with the skin built (and whether it has a shields face); returns an unsubscribe */
+export function onSkin(l: (s: SkinInfo) => void): () => void {
+  skinListeners.add(l);
+  l(skinInfo);
+  return () => skinListeners.delete(l);
+}
+
+/** switches to another skin, redrawing the face in place as setFaceSize does: the link, the keys
+ * held and the frame all carry on. The menu's pick clears a link's ?skin= */
+export function setSkin(name: string): void {
+  if (name === SKIN) return;
+  SKIN = name;
+  try {
+    localStorage.setItem(SKIN_KEY, name);
+  } catch {
+    /* private window */
+  }
+  clearQuery("skin");
+  build().catch((err) => {
+    console.error(err);
+    setStatus(`Can't load skin "${SKIN}"`, "error", `Can't load skin "${SKIN}": ${err}`);
+  });
 }
 
 // ---- the fourth encoder: the Fates' extra knob ---------------------------
@@ -155,6 +218,7 @@ export function setFates(on: boolean): void {
   } catch {
     /* private window */
   }
+  clearQuery("fates"); // the menu's pick beats a link's ?fates=
   build().catch((err) => {
     console.error(err);
     setStatus(`Can't load skin "${SKIN}"`, "error", `Can't load skin "${SKIN}": ${err}`);
@@ -482,6 +546,10 @@ async function build(): Promise<void> {
   // the link may already be up (a size change, or a late skin): ask for the
   // frame now, so the new canvas doesn't sit blank until the next redraw
   if (ws && ws.readyState === WebSocket.OPEN) send("h");
+
+  // the menu: this skin's name, and whether Face means anything for it
+  skinInfo = { name: SKIN, shields: !!skin.shields };
+  for (const l of skinListeners) l(skinInfo);
 }
 
 function wireKey(el: SVGElement, n: number) {

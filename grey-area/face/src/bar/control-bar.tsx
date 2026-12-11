@@ -56,7 +56,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 // the face's own parts: rebuilding it at another size (the norns menu), and the Fates' knob
-import { onFaceSize, setFaceSize, onFates, setFates, type FaceSize } from "@/face";
+import { SKINS, onFaceSize, onSkin, setFaceSize, setFates, setSkin, onFates, type FaceSize, type SkinInfo } from "@/face";
 import { onGrid, setGridSize, type GridState } from "@/grid";
 import { onArc, setArcFine, setArcPush, setArcSize, type ArcState } from "@/arc";
 import { onSixteen, setSixteenOn } from "@/sixteen";
@@ -310,6 +310,7 @@ export function ControlBar() {
   const [grid, setGrid] = useState<GridState>({ size: 0 });
   const [arc, setArc] = useState<ArcState>({ size: 0 });
   const [faceSize, setFaceSizeState] = useState<FaceSize>("full");
+  const [skin, setSkinState] = useState<SkinInfo>({ name: "black", shields: true });
   const [fates, setFatesState] = useState(false);
   const [sixteen, setSixteen] = useState(false);
   const [sixteenAt, setSixteenAt] = useState<"above" | "below">("below");
@@ -362,6 +363,7 @@ export function ControlBar() {
   useEffect(() => {
     getInfo().then(setInfo);
     const offFaceSize = onFaceSize(setFaceSizeState);
+    const offSkin = onSkin(setSkinState);
     const offFates = onFates(setFatesState);
     const offSixteen = onSixteen(setSixteen);
     // where the 16n sits: above the grid, or below it (the default)
@@ -380,6 +382,7 @@ export function ControlBar() {
     });
     return () => {
       offFaceSize();
+      offSkin();
       offFates();
       offSixteen();
       offDevices();
@@ -452,18 +455,34 @@ export function ControlBar() {
           </BarButton>
         )}
 
-        {/* the face itself: a skin can offer the shields face (the norns shield's own
-            square board, its screen big in the middle), which this browser remembers on
+        {/* the face itself: which norns it is (a skin), and a skin can offer the shields face
+            beside its full one (the black skin does). Both are remembered by this browser on
             its own, so an iPad can go shields while this Mac stays full */}
         <BarMenu label="norns" icon={<MonitorIcon />}>
+          <DropdownMenuLabel>Skin</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={skin.name} onValueChange={setSkin}>
+            {SKINS.map((s) => (
+              <DropdownMenuRadioItem key={s.id} value={s.id}>
+                {s.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
           <DropdownMenuLabel>Face</DropdownMenuLabel>
           <DropdownMenuRadioGroup
-            value={faceSize}
+            value={skin.shields ? faceSize : "full"}
             onValueChange={(v) => (v === "shields" || v === "full") && setFaceSize(v)}
           >
-            <DropdownMenuRadioItem value="full">Full size</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="shields">Shields</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="full" disabled={!skin.shields}>
+              Full size
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="shields" disabled={!skin.shields}>
+              Shields
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          {!skin.shields && (
+            <p className="px-1.5 py-1 text-xs text-muted-foreground">This skin has one face</p>
+          )}
           <DropdownMenuSeparator />
           {/* norns has three knobs; the Fates has four, and scripts written for it turn enc(4).
               Off by default: nothing on a Mac has a knob there, so the knob is the page's own */}

@@ -536,6 +536,26 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   the old blur away. No cost in Chromium (median frame 38 ms vs 41 ms, software raster). Not
   reproduced in Chromium, which repaints correctly; kept as a cheap guard for embedded
   browsers. (Arc and theme tweaks PR)
+- **A block's box has to measure the shape the layout was given for it.** The 16n's CSS was a
+  margin of `2.4cqw` and `height: auto`, so its panel sat in a box about 0.54 of its width while
+  `devices.ts` placed it as 0.495 (`125.73 / 254`): the panel hung below the grid it was stacked
+  under, and the column was over its height, so `fit()` shrank the grid, the face and everything
+  else to make room. The panel's box is the grid's now - `ratio("sixteen")` takes the grid's own
+  measured height and `layout()` sets the block's height from it (both are 16 x 8), with the SVG
+  filling the box and the panel's air as padding inside it - so the two panels are 814 x 407 px
+  each on a 1440 x 900 window and a fader sits under each column. (The 16n's own 254 x 125.73
+  panel is 2.02:1, not 2:1; `preserveAspectRatio` takes up the difference in 2 px of air, and
+  `sixteen.ts` still measures the columns, so the faders stay under them.)
+
+- **A menu's pick must beat the URL that opened the page.** `?skin=shield` is how a link (or the
+  README) picks a skin, but it also beat the norns menu: the menu could set the face and the
+  fourth encoder and nothing happened, because `SKIN` was read from the query once and never
+  again, and a shield skin has no `shields` face to switch to. The page reads the query only
+  when nothing is remembered (`ga-skin`), and every menu pick drops its own parameter from the
+  URL with `history.replaceState` (`clearQuery`), so a link's choice can't keep winning over the
+  one just made. (Skin menu PR)
+
+## Terminal (setup.sh, grey-area/run)
 
 ## Terminal (setup.sh, grey-area/run)
 

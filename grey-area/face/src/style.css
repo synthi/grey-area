@@ -99,8 +99,10 @@ main { color: var(--page-fg); font: 13px/1.4 -apple-system, BlinkMacSystemFont, 
    hardware's pitch: sixteen.ts places them under the grid's own sixteen columns, measured, so a
    fader sits under the key above it (and, with no grid, at the hardware's spread). Its colours
    are the device greys, a shade off the grid's where the hardware is (the hover and the hole) */
-#sixteen-wrap { container-type: inline-size; border: 1.5px solid var(--arc-edge); border-radius: 10px; background: var(--arc-body); }
-#sixteen { display: block; margin: 2.4cqw; width: calc(100% - 4.8cqw); height: auto;
+#sixteen-wrap { container-type: inline-size; padding: 1.4cqw; border: 1.5px solid var(--arc-edge); border-radius: 10px; background: var(--arc-body); }
+/* the panel fills its box: devices.ts gives it the grid's own width and height (both are 16 x 8
+   shaped), so a fader sits under each column and the panel's edges line up with the grid's */
+#sixteen { display: block; width: 100%; height: 100%;
   user-select: none; -webkit-user-select: none; touch-action: none; cursor: pointer; }
 #sixteen .slot { fill: var(--norns-well); stroke: var(--norns-edge); stroke-width: 0.5; }
 #sixteen .cap ellipse { fill: var(--norns-cap); stroke: var(--norns-edge); stroke-width: 0.5; }
