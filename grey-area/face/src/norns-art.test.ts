@@ -1,13 +1,27 @@
 // norns-art.test.ts - checks norns-art.ts's sums and the black skin's numbers (pnpm test)
 import { describe, expect, test } from "vitest";
-import { insideLine, nornsShapes, type NornsArtSpec } from "./norns-art";
+import { insideLine, nornsShapes, type NornsArtSpec, type RectSpec } from "./norns-art";
 import blackJson from "../public/skins/black/skin.json?raw";
+import shieldJson from "../public/skins/shield/skin.json?raw";
 
-const black = JSON.parse(blackJson) as NornsArtSpec & {
+/** the numbers every face gives: its units, its screen, the glass round it, its controls and its
+ * fourth encoder. A face drawn from numbers gives all its parts too (NornsArtSpec); one that
+ * brings its own SVG instead gives `art` and only the `enc` its fourth knob is drawn with */
+type FaceJson = Partial<NornsArtSpec> & {
   viewBox: number[];
   screen: { x: number; y: number; w: number; h: number };
+  glass: RectSpec;
   controls: Record<string, { cx: number; cy: number; r: number }>;
+  fates: { e4: { cx: number; cy: number; r: number } };
 };
+
+const black = JSON.parse(blackJson) as NornsArtSpec & FaceJson & {
+  /** the shields face: an SVG of its own, in its own units */
+  shields: FaceJson;
+};
+
+const shield = JSON.parse(shieldJson) as NornsArtSpec &
+  FaceJson & { width: number; label: { lines: string[] } };
 
 describe("insideLine", () => {
   test("covers exactly r - w/2 to r", () => {
@@ -99,11 +113,7 @@ describe("the black skin", () => {
   });
 });
 
-import shieldJson from "../public/skins/shield/skin.json?raw";
-
 describe("the shield skin", () => {
-  const shield = JSON.parse(shieldJson) as typeof black & { width: number; label: { lines: string[] } };
-
   test("reuses the black norns' keys, knobs, glass and screen, size for size", () => {
     expect(shield.key).toEqual(black.key);
     expect(shield.enc).toEqual(black.enc);
@@ -157,4 +167,53 @@ describe("the shield skin", () => {
   test("the label names the norns through {name}", () => {
     expect(shield.label.lines).toContain("{name}");
   });
+});
+
+describe("the fourth encoder", () => {
+  // every face that draws one gives it in its own units, from the numbers of its own knobs
+  const faces: Record<string, FaceJson> = {
+    "the black norns": black,
+    "the black skin's shields face": black.shields,
+    "the shield skin": shield,
+  };
+
+  test("on the full face it is above E3, on E1's row", () => {
+    const e4 = black.fates.e4;
+    expect(e4.cx).toBe(black.controls.e3.cx);
+    expect(e4.cy).toBe(black.controls.e1.cy);
+    expect(e4.r).toBe(black.controls.e1.r);
+  });
+
+  // on both shields faces E1 stands directly over E3, so above E3 is E1's own place: the knob
+  // goes in that same back row, one pitch past K1 (the pair's own step, further out)
+  for (const name of ["the black skin's shields face", "the shield skin"]) {
+    test(`on ${name} it is E1's row, one pitch past K1`, () => {
+      const { k1, e1 } = faces[name].controls;
+      const e4 = faces[name].fates.e4;
+      expect(e4.cx).toBeCloseTo(k1.cx - (e1.cx - k1.cx), 6);
+      expect(e4.cy).toBe(e1.cy);
+      expect(e4.r).toBe(e1.r); // its hit area, as the knobs beside it have theirs
+    });
+  }
+
+  for (const [name, face] of Object.entries(faces)) {
+    test(`on ${name} the knob fits the board, clear of the others and the glass`, () => {
+      const e4 = face.fates.e4;
+      const well = face.enc?.well ?? e4.r;
+      const [vx, vy, vw, vh] = face.viewBox;
+      expect(e4.cx - well).toBeGreaterThanOrEqual(vx);
+      expect(e4.cy - well).toBeGreaterThanOrEqual(vy);
+      expect(e4.cx + well).toBeLessThanOrEqual(vx + vw);
+      expect(e4.cy + well).toBeLessThanOrEqual(vy + vh);
+      for (const [id, c] of Object.entries(face.controls)) {
+        // an art face gives no key/enc to read a gap from: its controls' own r (their hit areas)
+        const gap = id[0] === "k" ? (face.key?.well ?? c.r) : (face.enc?.well ?? c.r);
+        expect(Math.hypot(c.cx - e4.cx, c.cy - e4.cy)).toBeGreaterThan(gap + well);
+      }
+      const g = face.glass;
+      const nx = Math.max(g.x, Math.min(e4.cx, g.x + g.w));
+      const ny = Math.max(g.y, Math.min(e4.cy, g.y + g.h));
+      expect(Math.hypot(e4.cx - nx, e4.cy - ny)).toBeGreaterThan(well);
+    });
+  }
 });

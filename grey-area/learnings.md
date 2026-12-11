@@ -555,6 +555,17 @@ Bugs in stock norns itself that we fix (or found and left) are listed in `upstre
   URL with `history.replaceState` (`clearQuery`), so a link's choice can't keep winning over the
   one just made. (Skin menu PR)
 
+- **One block in a skin decides two things: the knob and the event.** The fourth knob is drawn
+  from `skin.json`'s `fates.e4`, and `e 4` is only sent while the face gives one (`hasE4`), so a
+  skin that leaves `fates` out doesn't just lose the knob: encoder 4 goes quiet, silently, while
+  the menu's **Encoder 4** still offers it. The shield skin is drawn from numbers (unlike the
+  black norns' shields face, which is its own SVG), and it shipped without a `fates` block, so on
+  it `enc(4)` never reached matron. Every face gives its own e4 now - the full face above E3
+  (1363, 417); on both shields faces, where E1 stands directly over E3, E1's row one pitch past
+  K1 (419.1, 88.9 of the 851 x 801 board; 375.1, 111.9 of the shield skin's 816.5 x 793.7) - the
+  bar greys Fates out for a face that has none, from `SkinInfo.fates`, and `pnpm test` checks the
+  rule on all three faces (inside the board, clear of the other knobs and the glass). (Skin menu PR)
+
 ## Terminal (setup.sh, grey-area/run)
 
 ## Terminal (setup.sh, grey-area/run)

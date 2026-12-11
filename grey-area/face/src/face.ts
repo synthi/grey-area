@@ -145,10 +145,11 @@ export function setFaceSize(s: FaceSize): void {
 }
 
 // ---- the skin built now --------------------------------------------------
-/** what the face is drawn from now: the skin's folder, and whether it offers a shields face
- * (the norns menu greys Face out for a skin that has one face only) */
-export type SkinInfo = { name: string; shields: boolean };
-let skinInfo: SkinInfo = { name: SKIN, shields: false };
+/** what the face is drawn from now: the skin's folder, whether it offers a shields face (the
+ * norns menu greys Face out for a skin that has one face only), and whether the face built now
+ * gives a fourth encoder (the menu greys Fates out for one that doesn't) */
+export type SkinInfo = { name: string; shields: boolean; fates: boolean };
+let skinInfo: SkinInfo = { name: SKIN, shields: false, fates: true };
 const skinListeners = new Set<(s: SkinInfo) => void>();
 
 /** calls back with the skin built (and whether it has a shields face); returns an unsubscribe */
@@ -422,6 +423,9 @@ async function build(): Promise<void> {
 
   // the Fates' fourth knob, while the option is on: the art draws it with the other knobs, from
   // the face's own enc numbers, so it looks like its neighbours and takes the theme's colours
+  // (a skin that gives no fates block has no knob 4: nothing is drawn, and e 4 is dropped rather
+  // than sent to a norns with nothing there - the menu says so, from canE4)
+  const canE4 = !!spec.fates;
   const e4 = fates && spec.fates ? spec.fates.e4 : null;
   hasE4 = !!e4;
 
@@ -547,8 +551,8 @@ async function build(): Promise<void> {
   // frame now, so the new canvas doesn't sit blank until the next redraw
   if (ws && ws.readyState === WebSocket.OPEN) send("h");
 
-  // the menu: this skin's name, and whether Face means anything for it
-  skinInfo = { name: SKIN, shields: !!skin.shields };
+  // the menu: this skin's name, whether Face means anything for it, and whether it has a knob 4
+  skinInfo = { name: SKIN, shields: !!skin.shields, fates: canE4 };
   for (const l of skinListeners) l(skinInfo);
 }
 

@@ -310,7 +310,7 @@ export function ControlBar() {
   const [grid, setGrid] = useState<GridState>({ size: 0 });
   const [arc, setArc] = useState<ArcState>({ size: 0 });
   const [faceSize, setFaceSizeState] = useState<FaceSize>("full");
-  const [skin, setSkinState] = useState<SkinInfo>({ name: "black", shields: true });
+  const [skin, setSkinState] = useState<SkinInfo>({ name: "black", shields: true, fates: true });
   const [fates, setFatesState] = useState(false);
   const [sixteen, setSixteen] = useState(false);
   const [sixteenAt, setSixteenAt] = useState<"above" | "below">("below");
@@ -493,10 +493,12 @@ export function ControlBar() {
             onValueChange={(v) => setFates(v === "on")}
           >
             <DropdownMenuRadioItem value="off">Off</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="on">Fates (four knobs)</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="on" disabled={!skin.fates}>
+              Fates (four knobs)
+            </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <p id="fates-note" className="px-1.5 py-1 text-xs text-muted-foreground">
-            For scripts that turn enc(4)
+            {skin.fates ? "For scripts that turn enc(4)" : "This face has no knob 4"}
           </p>
         </BarMenu>
         {/* a 16n faderbank to scripts (CC 32-47 on channel 1, named "16n"), drawn over the
